@@ -29,7 +29,7 @@ from overlapping.
 ## Migrations
 
 On an empty database, Flyway creates the base schema with V1 and then applies
-V2, V3, V4 and V5 automatically at startup. No manual schema import is needed.
+the later migrations automatically at startup. No manual schema import is needed.
 Previously applied migrations must remain unchanged. Existing installations with
 the original schema but no Flyway history must be baselined at version 1 before
 running V2; a baseline records the version and does not create missing tables.
@@ -37,3 +37,6 @@ V3 rejects duplicate external identities rather than deleting data. V4 replaces
 the equipment and exercise_equipment tables with an enum column
 exercises.equipment and adds exercises.force. It fails if any exercise has more
 than one equipment row or an equipment name outside the known list.
+V7 replaces the V1 training tables (training_programs, workouts,
+workout_exercises and set_exercises) with separate plan tables and log tables.
+It fails if one of the old tables contains a row.

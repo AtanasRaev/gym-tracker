@@ -1,0 +1,26 @@
+package com.gymtracker.backend.database.model
+
+import jakarta.persistence.*
+
+@Entity
+@Table(name = "session_exercises")
+class SessionExercise(
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    var id: Long? = null,
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "session_id", nullable = false)
+    var session: WorkoutSession,
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "exercise_id", nullable = false)
+    var exercise: Exercise,
+
+    @Column(nullable = false)
+    var position: Int,
+
+    @OneToMany(mappedBy = "sessionExercise", cascade = [CascadeType.ALL], orphanRemoval = true)
+    @OrderBy("position ASC")
+    var sets: MutableList<SessionSet> = mutableListOf()
+)
