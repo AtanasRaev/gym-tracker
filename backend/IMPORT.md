@@ -40,3 +40,5 @@ than one equipment row or an equipment name outside the known list.
 V7 replaces the V1 training tables (training_programs, workouts,
 workout_exercises and set_exercises) with separate plan tables and log tables.
 It fails if one of the old tables contains a row.
+V8 adds user_exercise_settings: the machine settings that a user saves for an
+exercise, for example a seat position or a backrest angle.
