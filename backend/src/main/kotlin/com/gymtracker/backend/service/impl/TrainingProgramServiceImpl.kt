@@ -83,6 +83,7 @@ class TrainingProgramServiceImpl(
             requested = request.workouts,
             path = "workouts",
             idOf = { it.id },
+            owner = "program",
             requestIdOf = { it.id },
             create = { _, position -> ProgramWorkout(program = program, name = "", position = position) },
             update = { workout, r, position, path -> applyWorkout(workout, r, position, path, exercises) }
@@ -103,6 +104,7 @@ class TrainingProgramServiceImpl(
             requested = request.exercises,
             path = "$path.exercises",
             idOf = { it.id },
+            owner = "program",
             requestIdOf = { it.id },
             create = { r, i -> ProgramExercise(workout = workout, exercise = exercises.getValue(r.exerciseId!!), position = i) },
             update = { exercise, r, i, p -> applyExercise(exercise, r, i, p, exercises) }
@@ -125,6 +127,7 @@ class TrainingProgramServiceImpl(
             requested = request.sets,
             path = "$path.sets",
             idOf = { it.id },
+            owner = "program",
             requestIdOf = { it.id },
             create = { r, i -> ProgramSet(programExercise = programExercise, position = i, targetReps = r.targetReps!!) },
             update = { set, r, i, _ -> applySet(set, r, i) }
@@ -153,42 +156,6 @@ class TrainingProgramServiceImpl(
             }
         }
         return found
-    }
-
-    /**
-     * Makes [current] match [requested]: it updates the items with a known ID, adds the items
-     * without an ID, and removes the other items (orphanRemoval deletes them).
-     * IDs stay the same, so sessions keep their link to a workout after an edit.
-     */
-    private fun <E, R> syncChildren(
-        current: MutableList<E>,
-        requested: List<R>,
-        path: String,
-        idOf: (E) -> Long?,
-        requestIdOf: (R) -> Long?,
-        create: (R, Int) -> E,
-        update: (E, R, Int, String) -> Unit
-    ) {
-        val byId = current.associateBy(idOf)
-        val used = mutableSetOf<Long>()
-        val result = requested.mapIndexed { i, r ->
-            val itemPath = "$path[$i]"
-            val id = requestIdOf(r)
-            val item = if (id == null) {
-                create(r, i)
-            } else {
-                if (!used.add(id)) {
-                    throw FieldException(HttpStatus.BAD_REQUEST, "$itemPath.id", "This item is in the request more than once.")
-                }
-                byId[id] ?: throw FieldException(
-                    HttpStatus.BAD_REQUEST, "$itemPath.id", "This item is not part of this program."
-                )
-            }
-            update(item, r, i, itemPath)
-            item
-        }
-        current.clear()
-        current.addAll(result)
     }
 
     private fun TrainingProgram.toSummaryDto() = ProgramSummaryDto(
