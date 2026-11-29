@@ -122,6 +122,13 @@ function validate(draft: Draft): FieldErrors {
   return errors
 }
 
+/** Common splits. Each name becomes one workout day. */
+const TEMPLATES: { label: string; days: string[] }[] = [
+  { label: 'Push / Pull / Legs', days: ['Push', 'Pull', 'Legs'] },
+  { label: 'Upper / Lower', days: ['Upper', 'Lower'] },
+  { label: 'Full body', days: ['Full body'] },
+]
+
 /** Moves the item at [index] one place up (-1) or down (+1). */
 function move<T>(list: T[], index: number, step: -1 | 1): T[] {
   const target = index + step
@@ -302,15 +309,47 @@ export default function ProgramEditorPage() {
         )}
       </div>
 
+      <div className="section-heading">
+        <h2>Workout days</h2>
+        <p className="muted">
+          Add one workout for each training day, for example Push, Pull and Legs. Then add the exercises of each
+          day. You do the days in this order, then start again from the first day.
+        </p>
+      </div>
+
+      {draft.workouts.length === 0 && (
+        <div className="empty">
+          <p>Start with a common split, or add the days yourself.</p>
+          <div className="template-buttons">
+            {TEMPLATES.map((template) => (
+              <button
+                key={template.label}
+                type="button"
+                className="button button--ghost"
+                onClick={() =>
+                  update((d) => ({
+                    ...d,
+                    workouts: template.days.map((name) => ({ key: newKey(), name, exercises: [] })),
+                  }))
+                }
+              >
+                {template.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
       {draft.workouts.map((workout, wi) => {
         const wp = `workouts[${wi}]`
         return (
-          <section key={workout.key} className="panel">
+          <section key={workout.key} className="panel workout-panel">
+            <span className="day-label">Day {wi + 1}</span>
             <div className="panel-header">
               <input
                 className="title-input"
-                aria-label="Workout name"
-                placeholder={`Workout ${wi + 1}`}
+                aria-label={`Day ${wi + 1} name`}
+                placeholder={['Push', 'Pull', 'Legs'][wi] ?? `Day ${wi + 1}`}
                 maxLength={255}
                 value={workout.name}
                 aria-invalid={err(`${wp}.name`) ? true : undefined}
@@ -327,7 +366,9 @@ export default function ProgramEditorPage() {
             </div>
             {err(`${wp}.name`) && <p className="field-error">{err(`${wp}.name`)}</p>}
 
-            {workout.exercises.length === 0 && <p className="muted">No exercises yet.</p>}
+            {workout.exercises.length === 0 && (
+              <p className="muted">No exercises for {workout.name.trim() || 'this day'} yet.</p>
+            )}
 
             {workout.exercises.map((exercise, ei) => {
               const ep = `${wp}.exercises[${ei}]`
@@ -417,7 +458,7 @@ export default function ProgramEditorPage() {
             <div className="panel-footer">
               <button type="button" className="button button--ghost" disabled={workout.exercises.length >= 30}
                 onClick={() => setPickerFor(workout.key)}>
-                Add exercise
+                Add exercise to {workout.name.trim() || `day ${wi + 1}`}
               </button>
               {programId !== null && (
                 <button type="button" className="button button--primary button--small" disabled={busy}
@@ -432,7 +473,7 @@ export default function ProgramEditorPage() {
 
       <button type="button" className="button button--ghost add-workout" disabled={draft.workouts.length >= 14}
         onClick={() => update((d) => ({ ...d, workouts: [...d.workouts, { key: newKey(), name: '', exercises: [] }] }))}>
-        Add workout
+        Add workout day
       </button>
 
       <div className="save-bar">

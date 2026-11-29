@@ -2,6 +2,7 @@ package com.gymtracker.backend.service.impl
 
 import com.gymtracker.backend.database.model.Exercise
 import com.gymtracker.backend.database.repository.ExerciseRepository
+import com.gymtracker.backend.database.repository.MuscleGroupRepository
 import com.gymtracker.backend.service.ExerciseService
 import com.gymtracker.backend.web.dto.exercise.ExerciseResponseDto
 import org.springframework.data.domain.Page
@@ -11,16 +12,19 @@ import org.springframework.transaction.annotation.Transactional
 
 @Service
 class ExerciseServiceImpl(
-    private val exerciseRepository: ExerciseRepository
+    private val exerciseRepository: ExerciseRepository,
+    private val muscleGroupRepository: MuscleGroupRepository
 ) : ExerciseService {
 
     @Transactional(readOnly = true)
-    override fun findAll(pageable: Pageable, query: String?): Page<ExerciseResponseDto> {
-        val text = query?.trim().orEmpty()
-        val page = if (text.isEmpty()) exerciseRepository.findAll(pageable)
-        else exerciseRepository.findAllByNameContainingIgnoreCase(text, pageable)
-        return page.map { it.toDto() }
+    override fun findAll(pageable: Pageable, query: String?, muscle: String?): Page<ExerciseResponseDto> {
+        val namePattern = query?.trim().orEmpty().lowercase()
+            .replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        return exerciseRepository.search(namePattern, muscle?.trim().orEmpty(), pageable).map { it.toDto() }
     }
+
+    @Transactional(readOnly = true)
+    override fun findMuscles(): List<String> = muscleGroupRepository.findPrimaryMuscleNames()
 
     private fun Exercise.toDto() = ExerciseResponseDto(
         id = requireNotNull(id),

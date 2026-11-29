@@ -17,10 +17,18 @@ import org.springframework.web.bind.annotation.RestController
 class ExerciseController(
     private val exerciseService: ExerciseService
 ) {
-    /** Pageable list: `?page=0&size=20&sort=name,asc`. Add `q=press` to find exercises by name. */
+    /**
+     * Pageable list: `?page=0&size=20&sort=name,asc`. Add `q=press` to find exercises by name,
+     * and `muscle=chest` to keep only the exercises with that primary muscle.
+     */
     @GetMapping
     fun findAll(
         @PageableDefault(size = 20, sort = ["name"], direction = Sort.Direction.ASC) pageable: Pageable,
-        @RequestParam(required = false) @Size(max = 100) q: String?
-    ): PagedModel<ExerciseResponseDto> = PagedModel(exerciseService.findAll(pageable, q))
+        @RequestParam(required = false) @Size(max = 100) q: String?,
+        @RequestParam(required = false) @Size(max = 100) muscle: String?
+    ): PagedModel<ExerciseResponseDto> = PagedModel(exerciseService.findAll(pageable, q, muscle))
+
+    /** The primary muscle names that the `muscle` filter accepts, A to Z. */
+    @GetMapping("/muscles")
+    fun findMuscles(): List<String> = exerciseService.findMuscles()
 }

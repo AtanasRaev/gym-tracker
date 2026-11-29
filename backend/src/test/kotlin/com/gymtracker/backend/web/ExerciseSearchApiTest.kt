@@ -1,6 +1,7 @@
 package com.gymtracker.backend.web
 
 import com.gymtracker.backend.database.model.Exercise
+import com.gymtracker.backend.database.model.MuscleGroup
 import jakarta.persistence.EntityManager
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -42,5 +43,37 @@ class ExerciseSearchApiTest {
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.page.totalElements").value(1))
             .andExpect(jsonPath("$.content[0].name").value("$tag Bench Press"))
+    }
+
+    @Test
+    fun `filters by primary muscle and treats wildcards in the name as text`() {
+        val tag = "zq" + UUID.randomUUID().toString().take(8)
+        val chest = MuscleGroup(name = "$tag chest").also { em.persist(it) }
+        val triceps = MuscleGroup(name = "$tag triceps").also { em.persist(it) }
+        em.persist(Exercise(name = "$tag Bench Press", primaryMuscles = mutableSetOf(chest)))
+        em.persist(Exercise(name = "$tag Close-Grip Bench", primaryMuscles = mutableSetOf(triceps),
+            secondaryMuscles = mutableSetOf(chest)))
+        em.persist(Exercise(name = "$tag 100% Push-up", primaryMuscles = mutableSetOf(chest)))
+        em.flush()
+
+        // Only primary muscles count, and letter case does not matter
+        mvc.perform(get("/api/exercises").param("q", tag).param("muscle", "$tag CHEST"))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.page.totalElements").value(2))
+
+        mvc.perform(get("/api/exercises").param("q", "$tag bench").param("muscle", "$tag chest"))
+            .andExpect(jsonPath("$.page.totalElements").value(1))
+            .andExpect(jsonPath("$.content[0].name").value("$tag Bench Press"))
+
+        // "%" and "_" are not wildcards
+        mvc.perform(get("/api/exercises").param("q", "$tag 100%"))
+            .andExpect(jsonPath("$.page.totalElements").value(1))
+        mvc.perform(get("/api/exercises").param("q", "${tag}_"))
+            .andExpect(jsonPath("$.page.totalElements").value(0))
+
+        mvc.perform(get("/api/exercises/muscles"))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$[?(@ == '$tag chest')]").exists())
+            .andExpect(jsonPath("$[?(@ == '$tag triceps')]").exists())
     }
 }
