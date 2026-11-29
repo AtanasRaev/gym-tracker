@@ -18,7 +18,7 @@ function ExerciseCard({ exercise }: { exercise: Exercise }) {
       {exercise.imageUrls[0] ? (
         <img className="card-image" src={exercise.imageUrls[0]} alt={exercise.name} loading="lazy" />
       ) : (
-        <div className="card-image card-image--empty">No image</div>
+        <div className="card-image card-image--empty">{exercise.custom ? 'Custom exercise' : 'No image'}</div>
       )}
       <div className="card-body">
         <h2>{exercise.name}</h2>
@@ -26,6 +26,7 @@ function ExerciseCard({ exercise }: { exercise: Exercise }) {
           <p className="muscles">{exercise.primaryMuscles.join(', ')}</p>
         )}
         <ul className="tags">
+          {exercise.custom && <li className="tag--custom">Custom</li>}
           {tags.map((tag) => (
             <li key={tag}>{tag}</li>
           ))}

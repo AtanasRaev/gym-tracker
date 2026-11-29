@@ -29,6 +29,7 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import org.springframework.web.server.ResponseStatusException
 import java.time.Instant
+import java.util.UUID
 
 @Service
 class WorkoutSessionServiceImpl(
@@ -89,7 +90,7 @@ class WorkoutSessionServiceImpl(
     @Transactional
     override fun update(email: String, id: Long, request: SessionRequestDto): SessionResponseDto {
         val session = findOwned(email, id)
-        val exercises = loadExercises(request)
+        val exercises = loadExercises(request, session.user.id)
         val now = Instant.now()
         session.name = request.name!!.trim()
         session.notes = request.notes?.trim()?.ifEmpty { null }
@@ -160,9 +161,10 @@ class WorkoutSessionServiceImpl(
         set.completedAt = if (request.completed) set.completedAt ?: now else null
     }
 
-    private fun loadExercises(request: SessionRequestDto): Map<Long, Exercise> {
+    /** Rejects the IDs that do not exist and the custom exercises of other users. */
+    private fun loadExercises(request: SessionRequestDto, userId: UUID): Map<Long, Exercise> {
         val ids = request.exercises.mapNotNull { it.exerciseId }.toSet()
-        val found = exerciseRepository.findAllById(ids).associateBy { it.id!! }
+        val found = exerciseRepository.findAllVisible(ids, userId).associateBy { it.id!! }
         request.exercises.forEachIndexed { i, e ->
             if (e.exerciseId !in found) {
                 throw FieldException(HttpStatus.BAD_REQUEST, "exercises[$i].exerciseId", "This exercise does not exist.")

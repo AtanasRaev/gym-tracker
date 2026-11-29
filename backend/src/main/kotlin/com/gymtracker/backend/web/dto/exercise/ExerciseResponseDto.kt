@@ -11,5 +11,7 @@ data class ExerciseResponseDto(
     val primaryMuscles: List<String>,
     val secondaryMuscles: List<String>,
     val imageUrls: List<String>,
-    val instructions: String?
+    val instructions: String?,
+    /** True for a custom exercise of the user who asks. Only that user can see, edit or delete it. */
+    val custom: Boolean = false
 )

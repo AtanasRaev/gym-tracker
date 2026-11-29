@@ -25,6 +25,7 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import org.springframework.web.server.ResponseStatusException
 import java.time.Instant
+import java.util.UUID
 
 @Service
 class TrainingProgramServiceImpl(
@@ -73,7 +74,7 @@ class TrainingProgramServiceImpl(
     }
 
     private fun apply(program: TrainingProgram, request: ProgramRequestDto) {
-        val exercises = loadExercises(request)
+        val exercises = loadExercises(request, program.user.id)
         program.name = request.name!!.trim()
         program.description = request.description?.trim()?.ifEmpty { null }
         program.archived = request.archived
@@ -140,10 +141,13 @@ class TrainingProgramServiceImpl(
         set.targetKg = request.targetKg
     }
 
-    /** Loads all exercises of the request in one query, and rejects the IDs that do not exist. */
-    private fun loadExercises(request: ProgramRequestDto): Map<Long, Exercise> {
+    /**
+     * Loads all exercises of the request in one query. Rejects the IDs that do not exist
+     * and the custom exercises of other users.
+     */
+    private fun loadExercises(request: ProgramRequestDto, userId: UUID): Map<Long, Exercise> {
         val ids = request.workouts.flatMap { w -> w.exercises.mapNotNull { it.exerciseId } }.toSet()
-        val found = exerciseRepository.findAllById(ids).associateBy { it.id!! }
+        val found = exerciseRepository.findAllVisible(ids, userId).associateBy { it.id!! }
         request.workouts.forEachIndexed { w, workout ->
             workout.exercises.forEachIndexed { e, exercise ->
                 if (exercise.exerciseId !in found) {

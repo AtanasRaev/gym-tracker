@@ -1,5 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
-import { fetchExercises, fetchMuscles, formatEnum, thumbnailUrl, type Exercise } from '../api/exercises'
+import { ApiError } from '../api/auth'
+import {
+  deleteExercise,
+  fetchExercises,
+  fetchMuscles,
+  formatEnum,
+  thumbnailUrl,
+  type Exercise,
+} from '../api/exercises'
+import ExerciseForm from './ExerciseForm'
 
 interface ExercisePickerProps {
   open: boolean
@@ -7,9 +16,18 @@ interface ExercisePickerProps {
   onClose: () => void
 }
 
+/** What the dialog shows: the list, the details of one exercise, or the custom exercise form. */
+type View =
+  | { kind: 'list' }
+  | { kind: 'details'; exercise: Exercise }
+  | { kind: 'form'; exercise: Exercise | null; back: View }
+
+const LIST: View = { kind: 'list' }
+
 /**
  * A dialog to find an exercise in the catalog by name, primary muscle and secondary muscle.
  * The + button adds an exercise. A click on the row shows all the details of the exercise.
+ * The user can also create, edit and delete their own custom exercises here.
  */
 export default function ExercisePicker({ open, onPick, onClose }: ExercisePickerProps) {
   const dialogRef = useRef<HTMLDialogElement>(null)
@@ -20,7 +38,9 @@ export default function ExercisePicker({ open, onPick, onClose }: ExercisePicker
   const [results, setResults] = useState<Exercise[]>([])
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
-  const [detail, setDetail] = useState<Exercise | null>(null)
+  const [view, setView] = useState<View>(LIST)
+  // Changes after a create, edit or delete, so that the list loads again
+  const [reload, setReload] = useState(0)
 
   useEffect(() => {
     const dialog = dialogRef.current
@@ -61,28 +81,51 @@ export default function ExercisePicker({ open, onPick, onClose }: ExercisePicker
       clearTimeout(timer)
       controller.abort()
     }
-  }, [open, query, primary, secondary])
+  }, [open, query, primary, secondary, reload])
 
   return (
     <dialog
       ref={dialogRef}
       className="picker"
       onClose={() => {
-        setDetail(null)
+        setView(LIST)
         onClose()
       }}
       onCancel={(e) => {
-        // Escape in the details goes back to the list, not out of the dialog
-        if (detail) {
+        // Escape in the details or the form goes back one step, not out of the dialog
+        if (view.kind !== 'list') {
           e.preventDefault()
-          setDetail(null)
+          setView(view.kind === 'form' ? view.back : LIST)
         }
       }}
       aria-label="Add an exercise"
     >
-      {detail && <ExerciseDetails exercise={detail} onBack={() => setDetail(null)} onAdd={() => onPick(detail)} />}
+      {view.kind === 'details' && (
+        <ExerciseDetails
+          exercise={view.exercise}
+          onBack={() => setView(LIST)}
+          onAdd={() => onPick(view.exercise)}
+          onEdit={() => setView({ kind: 'form', exercise: view.exercise, back: view })}
+          onDeleted={() => {
+            setReload((n) => n + 1)
+            setView(LIST)
+          }}
+        />
+      )}
+      {view.kind === 'form' && (
+        <ExerciseForm
+          exercise={view.exercise}
+          initialName={query.trim()}
+          muscles={muscles}
+          onCancel={() => setView(view.back)}
+          onSaved={(saved) => {
+            setReload((n) => n + 1)
+            setView({ kind: 'details', exercise: saved })
+          }}
+        />
+      )}
       {/* Hidden, not removed, so the search and the scroll position stay when the user goes back */}
-      <div className="picker-browse" hidden={detail !== null}>
+      <div className="picker-browse" hidden={view.kind !== 'list'}>
       <div className="picker-header">
         <input
           type="search"
@@ -122,11 +165,20 @@ export default function ExercisePicker({ open, onPick, onClose }: ExercisePicker
           </label>
         </div>
       )}
+      <div className="picker-create">
+        <button
+          type="button"
+          className="button button--ghost"
+          onClick={() => setView({ kind: 'form', exercise: null, back: LIST })}
+        >
+          + Create custom exercise
+        </button>
+      </div>
       {error && <p className="error">{error}</p>}
       <ul className={`picker-list${loading ? ' picker-list--loading' : ''}`}>
         {results.map((exercise) => (
           <li key={exercise.id} className="picker-row">
-            <button type="button" className="picker-open" onClick={() => setDetail(exercise)}>
+            <button type="button" className="picker-open" onClick={() => setView({ kind: 'details', exercise })}>
               {exercise.imageUrls[0] ? (
                 <img className="picker-thumb" src={thumbnailUrl(exercise.imageUrls[0])} alt="" loading="lazy" />
               ) : (
@@ -135,6 +187,7 @@ export default function ExercisePicker({ open, onPick, onClose }: ExercisePicker
               <span className="picker-text">
                 <span>{exercise.name}</span>
                 <span className="picker-meta">
+                  {exercise.custom && <span className="tag tag--custom">Custom</span>}
                   {exercise.category && <span className="tag">{formatEnum(exercise.category)}</span>}
                   {exercise.primaryMuscles.length > 0 && (
                     <span className="picker-muscles">{exercise.primaryMuscles.join(', ')}</span>
@@ -153,7 +206,20 @@ export default function ExercisePicker({ open, onPick, onClose }: ExercisePicker
             </button>
           </li>
         ))}
-        {!loading && !error && results.length === 0 && <li className="picker-empty">No exercises found.</li>}
+        {!loading && !error && results.length === 0 && (
+          <li className="picker-empty">
+            <p>No exercises found.</p>
+            {query.trim() && (
+              <button
+                type="button"
+                className="button"
+                onClick={() => setView({ kind: 'form', exercise: null, back: LIST })}
+              >
+                Create “{query.trim()}”
+              </button>
+            )}
+          </li>
+        )}
       </ul>
       </div>
     </dialog>
@@ -164,10 +230,28 @@ interface ExerciseDetailsProps {
   exercise: Exercise
   onBack: () => void
   onAdd: () => void
+  onEdit: () => void
+  onDeleted: () => void
 }
 
 /** All the catalog data for one exercise: images, facts, muscles and the steps. */
-function ExerciseDetails({ exercise, onBack, onAdd }: ExerciseDetailsProps) {
+function ExerciseDetails({ exercise, onBack, onAdd, onEdit, onDeleted }: ExerciseDetailsProps) {
+  const [deleteError, setDeleteError] = useState<string | null>(null)
+  const [deleting, setDeleting] = useState(false)
+
+  async function remove() {
+    if (!window.confirm(`Delete “${exercise.name}”? You cannot undo this.`)) return
+    setDeleting(true)
+    setDeleteError(null)
+    try {
+      await deleteExercise(exercise.id)
+      onDeleted()
+    } catch (err) {
+      setDeleteError(err instanceof ApiError ? err.message : 'Could not delete. Try again.')
+      setDeleting(false)
+    }
+  }
+
   const facts = (
     [
       ['Category', exercise.category],
@@ -194,6 +278,18 @@ function ExerciseDetails({ exercise, onBack, onAdd }: ExerciseDetailsProps) {
       </div>
       <div className="details-body">
         <h2>{exercise.name}</h2>
+        {exercise.custom && (
+          <div className="details-custom">
+            <span className="tag tag--custom">Custom · only you can see it</span>
+            <button type="button" className="button button--ghost" onClick={onEdit}>
+              Edit
+            </button>
+            <button type="button" className="button button--ghost button--danger" onClick={remove} disabled={deleting}>
+              {deleting ? 'Deleting…' : 'Delete'}
+            </button>
+          </div>
+        )}
+        {deleteError && <p className="error">{deleteError}</p>}
         {exercise.imageUrls.length > 0 ? (
           <div className="details-images">
             {exercise.imageUrls.map((url, i) => (
@@ -205,7 +301,7 @@ function ExerciseDetails({ exercise, onBack, onAdd }: ExerciseDetailsProps) {
             ))}
           </div>
         ) : (
-          <p className="muted">No images.</p>
+          !exercise.custom && <p className="muted">No images.</p>
         )}
         {facts.length > 0 && (
           <dl className="details-facts">
