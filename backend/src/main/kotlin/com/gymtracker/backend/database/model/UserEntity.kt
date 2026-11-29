@@ -1,7 +1,6 @@
 package com.gymtracker.backend.database.model
 
 import com.gymtracker.backend.database.model.enums.Role
-import jakarta.persistence.CascadeType
 import jakarta.persistence.CollectionTable
 import jakarta.persistence.Column
 import jakarta.persistence.ElementCollection
@@ -11,7 +10,6 @@ import jakarta.persistence.Enumerated
 import jakarta.persistence.FetchType
 import jakarta.persistence.Id
 import jakarta.persistence.JoinColumn
-import jakarta.persistence.OneToMany
 import jakarta.persistence.Table
 import java.util.UUID
 
@@ -33,13 +31,6 @@ class UserEntity(
 
     @Column(nullable = false, unique = true)
     var username: String,
-
-    @OneToMany(
-        cascade = [CascadeType.ALL],
-        orphanRemoval = true
-    )
-    @JoinColumn(name = "user_id")
-    var trainingPrograms: MutableSet<TrainingProgram> = mutableSetOf(),
 
     @ElementCollection(fetch = FetchType.EAGER)
     @CollectionTable(

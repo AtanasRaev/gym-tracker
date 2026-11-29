@@ -31,7 +31,7 @@ export class ApiError extends Error {
 }
 
 /** Reads the backend's problem details JSON (`detail`, `fieldErrors`). */
-async function toApiError(response: Response, fallback: string): Promise<ApiError> {
+export async function toApiError(response: Response, fallback: string): Promise<ApiError> {
   try {
     const body: { detail?: unknown; fieldErrors?: unknown } = await response.json()
     const message = typeof body.detail === 'string' ? body.detail : fallback
@@ -64,7 +64,7 @@ function resetCsrfToken() {
  * Sends a write request with the CSRF header. A 403 usually means the token is old,
  * so the request is sent one more time with a new token.
  */
-async function sendWithCsrf(path: string, init: RequestInit, retry = true): Promise<Response> {
+export async function sendWithCsrf(path: string, init: RequestInit, retry = true): Promise<Response> {
   const token = await getCsrfToken()
   let response: Response
   try {

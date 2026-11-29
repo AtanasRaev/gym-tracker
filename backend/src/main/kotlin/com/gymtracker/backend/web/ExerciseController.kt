@@ -7,7 +7,9 @@ import org.springframework.data.domain.Sort
 import org.springframework.data.web.PageableDefault
 import org.springframework.data.web.PagedModel
 import org.springframework.web.bind.annotation.GetMapping
+import jakarta.validation.constraints.Size
 import org.springframework.web.bind.annotation.RequestMapping
+import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 
 @RestController
@@ -15,9 +17,10 @@ import org.springframework.web.bind.annotation.RestController
 class ExerciseController(
     private val exerciseService: ExerciseService
 ) {
-    /** Pageable list: `?page=0&size=20&sort=name,asc`. */
+    /** Pageable list: `?page=0&size=20&sort=name,asc`. Add `q=press` to find exercises by name. */
     @GetMapping
     fun findAll(
-        @PageableDefault(size = 20, sort = ["name"], direction = Sort.Direction.ASC) pageable: Pageable
-    ): PagedModel<ExerciseResponseDto> = PagedModel(exerciseService.findAll(pageable))
+        @PageableDefault(size = 20, sort = ["name"], direction = Sort.Direction.ASC) pageable: Pageable,
+        @RequestParam(required = false) @Size(max = 100) q: String?
+    ): PagedModel<ExerciseResponseDto> = PagedModel(exerciseService.findAll(pageable, q))
 }

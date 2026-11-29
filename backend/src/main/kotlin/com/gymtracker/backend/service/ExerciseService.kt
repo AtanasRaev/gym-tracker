@@ -5,5 +5,6 @@ import org.springframework.data.domain.Page
 import org.springframework.data.domain.Pageable
 
 interface ExerciseService {
-    fun findAll(pageable: Pageable): Page<ExerciseResponseDto>
+    /** All exercises, or only the exercises whose name contains [query] (letter case does not matter). */
+    fun findAll(pageable: Pageable, query: String? = null): Page<ExerciseResponseDto>
 }

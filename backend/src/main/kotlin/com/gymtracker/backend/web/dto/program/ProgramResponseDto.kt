@@ -1,0 +1,49 @@
+package com.gymtracker.backend.web.dto.program
+
+import java.math.BigDecimal
+import java.time.Instant
+
+/** One row of the program list. */
+data class ProgramSummaryDto(
+    val id: Long,
+    val name: String,
+    val description: String?,
+    val archived: Boolean,
+    val workoutCount: Int,
+    val createdAt: Instant,
+    val updatedAt: Instant
+)
+
+data class ProgramResponseDto(
+    val id: Long,
+    val name: String,
+    val description: String?,
+    val archived: Boolean,
+    val createdAt: Instant,
+    val updatedAt: Instant,
+    val workouts: List<ProgramWorkoutResponseDto>
+)
+
+data class ProgramWorkoutResponseDto(
+    val id: Long,
+    val name: String,
+    val position: Int,
+    val exercises: List<ProgramExerciseResponseDto>
+)
+
+data class ProgramExerciseResponseDto(
+    val id: Long,
+    val exerciseId: Long,
+    val exerciseName: String,
+    val position: Int,
+    val restSeconds: Int?,
+    val notes: String?,
+    val sets: List<ProgramSetResponseDto>
+)
+
+data class ProgramSetResponseDto(
+    val id: Long,
+    val position: Int,
+    val targetReps: Int,
+    val targetKg: BigDecimal?
+)
