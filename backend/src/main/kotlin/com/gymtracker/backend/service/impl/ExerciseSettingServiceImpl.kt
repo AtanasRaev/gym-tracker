@@ -10,6 +10,7 @@ import com.gymtracker.backend.service.ExerciseSettingService
 import com.gymtracker.backend.service.requireByEmail
 import com.gymtracker.backend.web.dto.setting.ExerciseSettingResponseDto
 import com.gymtracker.backend.web.dto.setting.ExerciseSettingsRequestDto
+import java.util.UUID
 import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -25,7 +26,7 @@ class ExerciseSettingServiceImpl(
     @Transactional(readOnly = true)
     override fun findAll(email: String, exerciseId: Long): List<ExerciseSettingResponseDto> {
         val user = userRepository.requireByEmail(email)
-        requireExercise(exerciseId)
+        requireExercise(exerciseId, user.id)
         return settingRepository.findAllByUserIdAndExerciseIdOrderByPosition(user.id, exerciseId).map { it.toDto() }
     }
 
@@ -36,7 +37,7 @@ class ExerciseSettingServiceImpl(
         request: ExerciseSettingsRequestDto
     ): List<ExerciseSettingResponseDto> {
         val user = userRepository.requireByEmail(email)
-        requireExercise(exerciseId)
+        requireExercise(exerciseId, user.id)
 
         val names = mutableSetOf<String>()
         request.settings.forEachIndexed { i, s ->
@@ -66,10 +67,10 @@ class ExerciseSettingServiceImpl(
         return saved.map { it.toDto() }
     }
 
-    private fun requireExercise(exerciseId: Long): Exercise =
-        exerciseRepository.findById(exerciseId).orElseThrow {
-            ResponseStatusException(HttpStatus.NOT_FOUND, "Exercise not found.")
-        }
+    /** Another user's custom exercise gives 404, the same as an exercise that does not exist. */
+    private fun requireExercise(exerciseId: Long, userId: UUID): Exercise =
+        exerciseRepository.findVisible(exerciseId, userId)
+            ?: throw ResponseStatusException(HttpStatus.NOT_FOUND, "Exercise not found.")
 
     private fun UserExerciseSetting.toDto() = ExerciseSettingResponseDto(
         id = id!!,

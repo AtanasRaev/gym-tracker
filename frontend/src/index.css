@@ -814,36 +814,32 @@ input[aria-invalid='true'] {
 }
 
 .picker-filters {
-  display: flex;
-  gap: 6px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
   padding: 8px 12px;
-  overflow-x: auto;
   border-bottom: 1px solid var(--border);
-  scrollbar-width: thin;
 }
 
-.chip {
-  flex: none;
-  padding: 4px 12px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: transparent;
-  color: var(--text);
+.picker-filters label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.picker-filters select {
   font: inherit;
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 6px 8px;
+  min-width: 0;
   text-transform: capitalize;
-  cursor: pointer;
-}
-
-.chip:hover {
-  background: var(--tag-bg);
-}
-
-.chip--active,
-.chip--active:hover {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: #fff;
 }
 
 .picker-thumb {
@@ -877,8 +873,114 @@ input[aria-invalid='true'] {
   font-size: 0.75rem;
 }
 
-.picker-list button {
+.picker-browse,
+.picker-details {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.picker-browse[hidden] {
+  display: none;
+}
+
+.picker-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.picker-list .picker-add {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-right: 4px;
+  padding: 0;
+  background: transparent;
+  font-family: inherit;
+  cursor: pointer;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--accent);
+  font-size: 1.5rem;
+  line-height: 1;
+}
+
+.picker-list .picker-add:hover,
+.picker-list .picker-add:focus-visible {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+.picker-header .button:last-child {
+  margin-left: auto;
+}
+
+.details-body {
+  padding: 12px 16px 20px;
+  overflow-y: auto;
+}
+
+.details-body h2 {
+  margin: 0 0 12px;
+  font-size: 1.25rem;
+}
+
+.details-body h3 {
+  margin: 16px 0 8px;
+  font-size: 1rem;
+}
+
+.details-images {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 8px;
+}
+
+.details-images img {
   width: 100%;
+  border-radius: 8px;
+  background: var(--tag-bg);
+}
+
+.details-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 8px 16px;
+  margin: 16px 0 0;
+}
+
+.details-muscles {
+  grid-template-columns: 1fr 1fr;
+}
+
+.details-facts dt {
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.details-facts dd {
+  margin: 0;
+  text-transform: capitalize;
+}
+
+.details-steps {
+  margin: 0;
+  padding-left: 20px;
+  line-height: 1.5;
+}
+
+.details-steps li + li {
+  margin-top: 6px;
+}
+
+.picker-list .picker-open {
+  flex: 1;
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -956,4 +1058,137 @@ input[aria-invalid='true'] {
   text-transform: uppercase;
   color: var(--accent);
   margin-bottom: -8px;
+}
+
+/* Custom exercises */
+
+.picker-create {
+  padding: 6px 12px 0;
+}
+
+.picker-empty p {
+  margin: 0 0 12px;
+}
+
+.tag--custom {
+  background: var(--accent);
+  color: #fff;
+}
+
+.details-custom {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.details-custom .tag {
+  margin-right: auto;
+}
+
+.exercise-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.exercise-form h2,
+.exercise-form > p {
+  margin: 0;
+}
+
+.muscle-picker {
+  margin: 0;
+  padding: 0;
+  border: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.875rem;
+}
+
+.muscle-picker legend {
+  padding: 0;
+  margin-bottom: 6px;
+}
+
+.muscle-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--text);
+  font-size: 0.8125rem;
+  text-transform: capitalize;
+  cursor: pointer;
+  user-select: none;
+}
+
+.chip:hover {
+  background: var(--tag-bg);
+}
+
+.chip:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.chip--active,
+.chip--active:hover {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+/* The chip is the visible control. The checkbox stays for the keyboard and screen readers. */
+.chip input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+  pointer-events: none;
+}
+
+.muscle-picker.field--invalid .muscle-options {
+  outline: 1px solid var(--error);
+  outline-offset: 4px;
+  border-radius: 8px;
+}
+
+.exercise-form-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 12px;
+}
+
+.exercise-form select {
+  font: inherit;
+  font-size: 1rem;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 10px;
+  min-width: 0;
+}
+.tags li.tag--custom {
+  background: var(--accent);
+  color: #fff;
+}
+
+.chip--disabled,
+.chip--disabled:hover {
+  background: transparent;
+  color: var(--muted);
+  border-style: dashed;
+  opacity: 0.5;
+  cursor: not-allowed;
 }

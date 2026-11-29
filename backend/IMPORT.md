@@ -42,3 +42,7 @@ workout_exercises and set_exercises) with separate plan tables and log tables.
 It fails if one of the old tables contains a row.
 V8 adds user_exercise_settings: the machine settings that a user saves for an
 exercise, for example a seat position or a backrest angle.
+V9 adds exercises.owner_id for custom exercises. A custom exercise belongs to
+one user, and only that user can see it. Catalog exercises have no owner, so
+the import does not change. V9 also makes the muscle and image rows of an
+exercise cascade when the exercise is deleted.

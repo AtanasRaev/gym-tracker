@@ -67,5 +67,10 @@ class Exercise(
 
     var externalId: String? = null,
 
-    var externalSource: String? = null
+    var externalSource: String? = null,
+
+    /** The user who created this custom exercise. Null for a catalog exercise. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "owner_id")
+    var owner: UserEntity? = null
 )
