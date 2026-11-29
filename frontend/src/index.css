@@ -1183,3 +1183,12 @@ input[aria-invalid='true'] {
   background: var(--accent);
   color: #fff;
 }
+
+.chip--disabled,
+.chip--disabled:hover {
+  background: transparent;
+  color: var(--muted);
+  border-style: dashed;
+  opacity: 0.5;
+  cursor: not-allowed;
+}

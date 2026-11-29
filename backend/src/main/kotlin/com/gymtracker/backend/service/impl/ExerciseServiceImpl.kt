@@ -82,6 +82,12 @@ class ExerciseServiceImpl(
         exercise.name = request.name!!.trim()
         exercise.primaryMuscles = findMuscles(request.primaryMuscles!!, "primaryMuscles")
         exercise.secondaryMuscles = findMuscles(request.secondaryMuscles, "secondaryMuscles")
+        // A muscle is primary or secondary, not both
+        request.secondaryMuscles.forEachIndexed { i, name ->
+            if (exercise.primaryMuscles.any { it.name.equals(name.trim(), ignoreCase = true) }) {
+                throw FieldException(HttpStatus.BAD_REQUEST, "secondaryMuscles[$i]", "This muscle is already a primary muscle.")
+            }
+        }
         exercise.category = request.category
         exercise.level = request.level
         exercise.equipment = request.equipment

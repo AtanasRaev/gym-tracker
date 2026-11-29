@@ -124,6 +124,13 @@ class CustomExerciseApiTest {
             .andExpect(status().isBadRequest)
             .andExpect(jsonPath("$.fieldErrors['primaryMuscles[0]']").value("This muscle does not exist."))
 
+        send(
+            post("/api/exercises"), alice,
+            mapOf("name" to "X", "primaryMuscles" to listOf(chest), "secondaryMuscles" to listOf(triceps, chest.uppercase()))
+        )
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.fieldErrors['secondaryMuscles[1]']").value("This muscle is already a primary muscle."))
+
         send(post("/api/exercises"), null, mapOf("name" to "X", "primaryMuscles" to listOf(chest)))
             .andExpect(status().isUnauthorized)
     }

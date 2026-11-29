@@ -52,10 +52,13 @@ export default function ExerciseForm({ exercise, initialName = '', muscles, onSa
   function toggleMuscle(list: 'primaryMuscles' | 'secondaryMuscles', name: string) {
     setInput((current) => {
       const selected = current[list]
-      return {
-        ...current,
-        [list]: selected.includes(name) ? selected.filter((m) => m !== name) : [...selected, name],
+      const adding = !selected.includes(name)
+      const next = { ...current, [list]: adding ? [...selected, name] : selected.filter((m) => m !== name) }
+      // A muscle is primary or secondary, not both
+      if (adding && list === 'primaryMuscles') {
+        next.secondaryMuscles = current.secondaryMuscles.filter((m) => m !== name)
       }
+      return next
     })
   }
 
@@ -123,16 +126,24 @@ export default function ExerciseForm({ exercise, initialName = '', muscles, onSa
               {list === 'secondaryMuscles' && <span className="muted"> (optional)</span>}
             </legend>
             <div className="muscle-options">
-              {muscles.map((name) => (
-                <label key={name} className={`chip${input[list].includes(name) ? ' chip--active' : ''}`}>
-                  <input
-                    type="checkbox"
-                    checked={input[list].includes(name)}
-                    onChange={() => toggleMuscle(list, name)}
-                  />
-                  {name}
-                </label>
-              ))}
+              {muscles.map((name) => {
+                const isPrimary = list === 'secondaryMuscles' && input.primaryMuscles.includes(name)
+                return (
+                  <label
+                    key={name}
+                    className={`chip${input[list].includes(name) ? ' chip--active' : ''}${isPrimary ? ' chip--disabled' : ''}`}
+                    title={isPrimary ? 'Already a primary muscle' : undefined}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={input[list].includes(name)}
+                      disabled={isPrimary}
+                      onChange={() => toggleMuscle(list, name)}
+                    />
+                    {name}
+                  </label>
+                )
+              })}
             </div>
             {errorFor(list) && <span className="field-error">{errorFor(list)}</span>}
           </fieldset>
