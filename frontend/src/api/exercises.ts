@@ -25,18 +25,20 @@ export interface Page<T> {
 
 /**
  * One page of the catalog. With `query`, only the exercises whose name contains it.
- * With `muscle`, only the exercises that have it as a primary muscle.
+ * With `muscles.primary` or `muscles.secondary`, only the exercises that have that muscle
+ * in that role.
  */
 export async function fetchExercises(
   page: number,
   size: number,
   signal?: AbortSignal,
   query?: string,
-  muscle?: string,
+  muscles?: { primary?: string; secondary?: string },
 ): Promise<Page<Exercise>> {
   const params = new URLSearchParams({ page: String(page), size: String(size), sort: 'name,asc' })
   if (query?.trim()) params.set('q', query.trim())
-  if (muscle) params.set('muscle', muscle)
+  if (muscles?.primary) params.set('primaryMuscle', muscles.primary)
+  if (muscles?.secondary) params.set('secondaryMuscle', muscles.secondary)
   const response = await fetch(`/api/exercises?${params}`, { signal, credentials: 'include' })
   if (!response.ok) {
     throw new Error(`Failed to load exercises (HTTP ${response.status})`)
@@ -44,7 +46,7 @@ export async function fetchExercises(
   return response.json()
 }
 
-/** The primary muscle names that the `muscle` filter accepts, A to Z. */
+/** The muscle names that the muscle filters accept, A to Z. */
 export async function fetchMuscles(signal?: AbortSignal): Promise<string[]> {
   const response = await fetch('/api/exercises/muscles', { signal, credentials: 'include' })
   if (!response.ok) {
@@ -59,8 +61,12 @@ export function formatEnum(value: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1)
 }
 
-/** A small square version of a Cloudinary image. Other URLs do not change. */
-export function thumbnailUrl(url: string, size = 112): string {
+/**
+ * A smaller version of a Cloudinary image: a square crop by default, or the full image
+ * at `size` pixels wide when `square` is false. Other URLs do not change.
+ */
+export function thumbnailUrl(url: string, size = 112, square = true): string {
   if (!url.startsWith('https://res.cloudinary.com/')) return url
-  return url.replace('/image/upload/', `/image/upload/c_fill,w_${size},h_${size},q_auto,f_auto/`)
+  const transform = square ? `c_fill,w_${size},h_${size}` : `c_limit,w_${size}`
+  return url.replace('/image/upload/', `/image/upload/${transform},q_auto,f_auto/`)
 }

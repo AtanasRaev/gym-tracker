@@ -17,14 +17,21 @@ class ExerciseServiceImpl(
 ) : ExerciseService {
 
     @Transactional(readOnly = true)
-    override fun findAll(pageable: Pageable, query: String?, muscle: String?): Page<ExerciseResponseDto> {
+    override fun findAll(
+        pageable: Pageable,
+        query: String?,
+        primaryMuscle: String?,
+        secondaryMuscle: String?
+    ): Page<ExerciseResponseDto> {
         val namePattern = query?.trim().orEmpty().lowercase()
             .replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-        return exerciseRepository.search(namePattern, muscle?.trim().orEmpty(), pageable).map { it.toDto() }
+        return exerciseRepository
+            .search(namePattern, primaryMuscle?.trim().orEmpty(), secondaryMuscle?.trim().orEmpty(), pageable)
+            .map { it.toDto() }
     }
 
     @Transactional(readOnly = true)
-    override fun findMuscles(): List<String> = muscleGroupRepository.findPrimaryMuscleNames()
+    override fun findMuscles(): List<String> = muscleGroupRepository.findUsedMuscleNames()
 
     private fun Exercise.toDto() = ExerciseResponseDto(
         id = requireNotNull(id),

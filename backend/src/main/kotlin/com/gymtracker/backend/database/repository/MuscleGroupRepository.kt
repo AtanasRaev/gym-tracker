@@ -9,6 +9,14 @@ import org.springframework.stereotype.Repository
 interface MuscleGroupRepository : JpaRepository<MuscleGroup, Long> {
     fun findFirstByNameIgnoreCase(name: String): MuscleGroup?
 
-    @Query("SELECT DISTINCT m.name FROM Exercise e JOIN e.primaryMuscles m ORDER BY m.name")
-    fun findPrimaryMuscleNames(): List<String>
+    /** The names of the muscle groups that at least one exercise uses, as a primary or a secondary muscle. */
+    @Query(
+        """
+        SELECT m.name FROM MuscleGroup m
+        WHERE EXISTS (SELECT e FROM Exercise e JOIN e.primaryMuscles p WHERE p = m)
+           OR EXISTS (SELECT e FROM Exercise e JOIN e.secondaryMuscles s WHERE s = m)
+        ORDER BY m.name
+        """
+    )
+    fun findUsedMuscleNames(): List<String>
 }

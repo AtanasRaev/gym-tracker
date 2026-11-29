@@ -19,16 +19,19 @@ class ExerciseController(
 ) {
     /**
      * Pageable list: `?page=0&size=20&sort=name,asc`. Add `q=press` to find exercises by name,
-     * and `muscle=chest` to keep only the exercises with that primary muscle.
+     * `primaryMuscle=chest` to keep only the exercises with that primary muscle, and
+     * `secondaryMuscle=triceps` to keep only the exercises with that secondary muscle.
      */
     @GetMapping
     fun findAll(
         @PageableDefault(size = 20, sort = ["name"], direction = Sort.Direction.ASC) pageable: Pageable,
         @RequestParam(required = false) @Size(max = 100) q: String?,
-        @RequestParam(required = false) @Size(max = 100) muscle: String?
-    ): PagedModel<ExerciseResponseDto> = PagedModel(exerciseService.findAll(pageable, q, muscle))
+        @RequestParam(required = false) @Size(max = 100) primaryMuscle: String?,
+        @RequestParam(required = false) @Size(max = 100) secondaryMuscle: String?
+    ): PagedModel<ExerciseResponseDto> =
+        PagedModel(exerciseService.findAll(pageable, q, primaryMuscle, secondaryMuscle))
 
-    /** The primary muscle names that the `muscle` filter accepts, A to Z. */
+    /** The muscle names that the muscle filters accept, A to Z. */
     @GetMapping("/muscles")
     fun findMuscles(): List<String> = exerciseService.findMuscles()
 }

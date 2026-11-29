@@ -13,16 +13,18 @@ interface ExerciseRepository : JpaRepository<Exercise, Long> {
     fun existsByExternalSource(externalSource: String): Boolean
 
     /**
-     * Finds the exercises whose name contains [namePattern] and that have [muscle] as a primary muscle.
-     * An empty value does not filter. [namePattern] must be lowercase, with `%`, `_` and `\` escaped.
+     * Finds the exercises whose name contains [namePattern], that have [primaryMuscle] as a primary
+     * muscle, and that have [secondaryMuscle] as a secondary muscle. An empty value does not filter. [namePattern] must be lowercase, with `%`, `_` and `\` escaped.
      */
     @Query(
         """
         SELECT e FROM Exercise e
         WHERE (:namePattern = '' OR lower(e.name) LIKE concat('%', :namePattern, '%') ESCAPE '\')
-          AND (:muscle = '' OR EXISTS (
-                SELECT m FROM e.primaryMuscles m WHERE lower(m.name) = lower(:muscle)))
+          AND (:primaryMuscle = '' OR EXISTS (
+                SELECT m FROM e.primaryMuscles m WHERE lower(m.name) = lower(:primaryMuscle)))
+          AND (:secondaryMuscle = '' OR EXISTS (
+                SELECT m FROM e.secondaryMuscles m WHERE lower(m.name) = lower(:secondaryMuscle)))
         """
     )
-    fun search(namePattern: String, muscle: String, pageable: Pageable): Page<Exercise>
+    fun search(namePattern: String, primaryMuscle: String, secondaryMuscle: String, pageable: Pageable): Page<Exercise>
 }

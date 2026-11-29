@@ -46,7 +46,7 @@ class ExerciseSearchApiTest {
     }
 
     @Test
-    fun `filters by primary muscle and treats wildcards in the name as text`() {
+    fun `filters by primary and secondary muscle and treats wildcards in the name as text`() {
         val tag = "zq" + UUID.randomUUID().toString().take(8)
         val chest = MuscleGroup(name = "$tag chest").also { em.persist(it) }
         val triceps = MuscleGroup(name = "$tag triceps").also { em.persist(it) }
@@ -56,12 +56,28 @@ class ExerciseSearchApiTest {
         em.persist(Exercise(name = "$tag 100% Push-up", primaryMuscles = mutableSetOf(chest)))
         em.flush()
 
-        // Only primary muscles count, and letter case does not matter
-        mvc.perform(get("/api/exercises").param("q", tag).param("muscle", "$tag CHEST"))
+        // The primary filter ignores secondary muscles, and letter case does not matter
+        mvc.perform(get("/api/exercises").param("q", tag).param("primaryMuscle", "$tag CHEST"))
             .andExpect(status().isOk)
             .andExpect(jsonPath("$.page.totalElements").value(2))
 
-        mvc.perform(get("/api/exercises").param("q", "$tag bench").param("muscle", "$tag chest"))
+        mvc.perform(get("/api/exercises").param("q", tag).param("secondaryMuscle", "$tag chest"))
+            .andExpect(jsonPath("$.page.totalElements").value(1))
+            .andExpect(jsonPath("$.content[0].name").value("$tag Close-Grip Bench"))
+
+        // Both filters must match
+        mvc.perform(
+            get("/api/exercises").param("q", tag)
+                .param("primaryMuscle", "$tag triceps").param("secondaryMuscle", "$tag chest")
+        )
+            .andExpect(jsonPath("$.page.totalElements").value(1))
+        mvc.perform(
+            get("/api/exercises").param("q", tag)
+                .param("primaryMuscle", "$tag chest").param("secondaryMuscle", "$tag chest")
+        )
+            .andExpect(jsonPath("$.page.totalElements").value(0))
+
+        mvc.perform(get("/api/exercises").param("q", "$tag bench").param("primaryMuscle", "$tag chest"))
             .andExpect(jsonPath("$.page.totalElements").value(1))
             .andExpect(jsonPath("$.content[0].name").value("$tag Bench Press"))
 
