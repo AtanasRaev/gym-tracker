@@ -1,13 +1,11 @@
 import { useEffect, useState } from 'react'
-import { fetchExercises, type Exercise, type Page } from '../api/exercises'
+import { fetchExercises, formatEnum, type Exercise, type Page } from '../api/exercises'
 
 const PAGE_SIZE = 20
 
 /** Turns enum values like OLYMPIC_WEIGHTLIFTING into "Olympic weightlifting". */
 function humanize(value: string | null): string | null {
-  if (!value) return null
-  const text = value.replaceAll('_', ' ').toLowerCase()
-  return text.charAt(0).toUpperCase() + text.slice(1)
+  return value ? formatEnum(value) : null
 }
 
 function ExerciseCard({ exercise }: { exercise: Exercise }) {

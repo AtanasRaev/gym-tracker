@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { fetchExercises, type Exercise } from '../api/exercises'
+import { fetchExercises, fetchMuscles, formatEnum, thumbnailUrl, type Exercise } from '../api/exercises'
 
 interface ExercisePickerProps {
   open: boolean
@@ -7,10 +7,12 @@ interface ExercisePickerProps {
   onClose: () => void
 }
 
-/** A dialog to find an exercise in the catalog by name. */
+/** A dialog to find an exercise in the catalog by name and primary muscle. */
 export default function ExercisePicker({ open, onPick, onClose }: ExercisePickerProps) {
   const dialogRef = useRef<HTMLDialogElement>(null)
   const [query, setQuery] = useState('')
+  const [muscle, setMuscle] = useState<string | null>(null)
+  const [muscles, setMuscles] = useState<string[]>([])
   const [results, setResults] = useState<Exercise[]>([])
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
@@ -22,13 +24,23 @@ export default function ExercisePicker({ open, onPick, onClose }: ExercisePicker
     if (!open && dialog.open) dialog.close()
   }, [open])
 
+  // Load the muscle filter once. Without it, the picker still works with the name search.
+  useEffect(() => {
+    if (!open || muscles.length > 0) return
+    const controller = new AbortController()
+    fetchMuscles(controller.signal)
+      .then(setMuscles)
+      .catch(() => {})
+    return () => controller.abort()
+  }, [open, muscles.length])
+
   // Search after the user stops typing for a moment
   useEffect(() => {
     if (!open) return
     const controller = new AbortController()
     const timer = setTimeout(() => {
       setLoading(true)
-      fetchExercises(0, 30, controller.signal, query)
+      fetchExercises(0, 30, controller.signal, query, muscle ?? undefined)
         .then((page) => {
           setResults(page.content)
           setError(null)
@@ -44,7 +56,7 @@ export default function ExercisePicker({ open, onPick, onClose }: ExercisePicker
       clearTimeout(timer)
       controller.abort()
     }
-  }, [open, query])
+  }, [open, query, muscle])
 
   return (
     <dialog ref={dialogRef} className="picker" onClose={onClose} aria-label="Add an exercise">
@@ -61,15 +73,48 @@ export default function ExercisePicker({ open, onPick, onClose }: ExercisePicker
           Close
         </button>
       </div>
+      {muscles.length > 0 && (
+        <div className="picker-filters" role="group" aria-label="Filter by muscle">
+          <button
+            type="button"
+            className={`chip${muscle === null ? ' chip--active' : ''}`}
+            aria-pressed={muscle === null}
+            onClick={() => setMuscle(null)}
+          >
+            All
+          </button>
+          {muscles.map((name) => (
+            <button
+              key={name}
+              type="button"
+              className={`chip${muscle === name ? ' chip--active' : ''}`}
+              aria-pressed={muscle === name}
+              onClick={() => setMuscle(muscle === name ? null : name)}
+            >
+              {name}
+            </button>
+          ))}
+        </div>
+      )}
       {error && <p className="error">{error}</p>}
       <ul className={`picker-list${loading ? ' picker-list--loading' : ''}`}>
         {results.map((exercise) => (
           <li key={exercise.id}>
             <button type="button" onClick={() => onPick(exercise)}>
-              <span>{exercise.name}</span>
-              {exercise.primaryMuscles.length > 0 && (
-                <span className="picker-muscles">{exercise.primaryMuscles.join(', ')}</span>
+              {exercise.imageUrls[0] ? (
+                <img className="picker-thumb" src={thumbnailUrl(exercise.imageUrls[0])} alt="" loading="lazy" />
+              ) : (
+                <span className="picker-thumb picker-thumb--empty" aria-hidden="true" />
               )}
+              <span className="picker-text">
+                <span>{exercise.name}</span>
+                <span className="picker-meta">
+                  {exercise.category && <span className="tag">{formatEnum(exercise.category)}</span>}
+                  {exercise.primaryMuscles.length > 0 && (
+                    <span className="picker-muscles">{exercise.primaryMuscles.join(', ')}</span>
+                  )}
+                </span>
+              </span>
             </button>
           </li>
         ))}
