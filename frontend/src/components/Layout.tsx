@@ -30,6 +30,12 @@ export default function Layout() {
             <NavLink to="/" end>
               Exercises
             </NavLink>
+            {user && (
+              <>
+                <NavLink to="/programs">Programs</NavLink>
+                <NavLink to="/sessions">History</NavLink>
+              </>
+            )}
           </nav>
           {/* Show nothing until /auth/me answers, so the header does not flicker */}
           {!loading && (

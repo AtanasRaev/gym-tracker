@@ -1,0 +1,85 @@
+import { getJson, sendJson } from './client'
+import type { ExerciseSetting } from './settings'
+
+export interface SessionSummary {
+  id: number
+  name: string
+  programWorkoutId: number | null
+  startedAt: string
+  finishedAt: string | null
+  exerciseCount: number
+  completedSetCount: number
+}
+
+export interface SessionSet {
+  id: number
+  position: number
+  reps: number | null
+  kg: number | null
+  completed: boolean
+  completedAt: string | null
+}
+
+/** The completed sets of the last time the user did the exercise. */
+export interface PreviousExercise {
+  sessionId: number
+  sessionName: string
+  finishedAt: string
+  sets: { reps: number; kg: number }[]
+}
+
+export interface SessionExercise {
+  id: number
+  exerciseId: number
+  exerciseName: string
+  position: number
+  sets: SessionSet[]
+  previous: PreviousExercise | null
+  settings: ExerciseSetting[]
+}
+
+export interface Session {
+  id: number
+  name: string
+  programWorkoutId: number | null
+  startedAt: string
+  finishedAt: string | null
+  notes: string | null
+  exercises: SessionExercise[]
+}
+
+/** The full session to save. It matches the items by `id` in the same way as a program. */
+export interface SessionInput {
+  name: string
+  notes: string | null
+  exercises: {
+    id?: number
+    exerciseId: number
+    sets: { id?: number; reps: number | null; kg: number | null; completed: boolean }[]
+  }[]
+}
+
+export function fetchSessions(signal?: AbortSignal): Promise<SessionSummary[]> {
+  return getJson('/api/sessions', signal)
+}
+
+export function fetchSession(id: number, signal?: AbortSignal): Promise<Session> {
+  return getJson(`/api/sessions/${id}`, signal)
+}
+
+/** Starts a session from a program workout, or an empty session with only a name. */
+export function startSession(start: { programWorkoutId?: number; name?: string }): Promise<Session> {
+  return sendJson('POST', '/api/sessions', start)
+}
+
+export function updateSession(id: number, input: SessionInput): Promise<Session> {
+  return sendJson('PUT', `/api/sessions/${id}`, input)
+}
+
+export function finishSession(id: number): Promise<Session> {
+  return sendJson('POST', `/api/sessions/${id}/finish`)
+}
+
+export function deleteSession(id: number): Promise<void> {
+  return sendJson('DELETE', `/api/sessions/${id}`)
+}

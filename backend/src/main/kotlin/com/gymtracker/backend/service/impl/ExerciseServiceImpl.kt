@@ -15,8 +15,12 @@ class ExerciseServiceImpl(
 ) : ExerciseService {
 
     @Transactional(readOnly = true)
-    override fun findAll(pageable: Pageable): Page<ExerciseResponseDto> =
-        exerciseRepository.findAll(pageable).map { it.toDto() }
+    override fun findAll(pageable: Pageable, query: String?): Page<ExerciseResponseDto> {
+        val text = query?.trim().orEmpty()
+        val page = if (text.isEmpty()) exerciseRepository.findAll(pageable)
+        else exerciseRepository.findAllByNameContainingIgnoreCase(text, pageable)
+        return page.map { it.toDto() }
+    }
 
     private fun Exercise.toDto() = ExerciseResponseDto(
         id = requireNotNull(id),
