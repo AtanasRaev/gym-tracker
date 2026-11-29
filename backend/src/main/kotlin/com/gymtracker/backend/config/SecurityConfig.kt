@@ -48,6 +48,10 @@ class SecurityConfig {
                         "/error"
                     ).permitAll()
 
+                    // Machine settings belong to a user. This rule must come before the public catalog rule.
+                    .requestMatchers("/api/exercises/*/settings")
+                    .hasRole("USER")
+
                     // The exercise catalog is public reference data
                     .requestMatchers(HttpMethod.GET, "/api/exercises", "/api/exercises/**")
                     .permitAll()
