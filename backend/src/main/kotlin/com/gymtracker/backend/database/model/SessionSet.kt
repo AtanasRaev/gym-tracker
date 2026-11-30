@@ -7,6 +7,7 @@ import java.time.Instant
 /**
  * A logged set. reps and kg can be null until the user completes the set.
  * A completed set (completedAt is not null) must have reps and kg.
+ * targetReps is the planned reps from the program, or null.
  */
 @Entity
 @Table(name = "session_sets")
@@ -21,6 +22,9 @@ class SessionSet(
 
     @Column(nullable = false)
     var position: Int,
+
+    @Column(name = "target_reps")
+    var targetReps: Int? = null,
 
     var reps: Int? = null,
 

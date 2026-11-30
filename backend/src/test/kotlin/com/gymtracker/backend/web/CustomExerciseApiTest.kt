@@ -1,5 +1,6 @@
 package com.gymtracker.backend.web
 
+import com.gymtracker.backend.database.model.Exercise
 import com.gymtracker.backend.database.model.MuscleGroup
 import com.gymtracker.backend.database.model.UserEntity
 import jakarta.persistence.EntityManager
@@ -111,6 +112,32 @@ class CustomExerciseApiTest {
 
         search(bob).andExpect(jsonPath("$.page.totalElements").value(0))
         search(null).andExpect(status().isOk).andExpect(jsonPath("$.page.totalElements").value(0))
+    }
+
+    @Test
+    fun `custom exercises come first, then the catalog, each A to Z`() {
+        em.persist(Exercise(name = "$tag Aaa catalog"))
+        em.persist(Exercise(name = "$tag Bbb catalog"))
+        em.flush()
+        create(alice, "$tag Zzz custom")
+        create(alice, "$tag Yyy custom")
+
+        send(get("/api/exercises").param("q", tag).param("sort", "name,asc").param("size", "3"), alice)
+            .andExpect(jsonPath("$.page.totalElements").value(4))
+            .andExpect(jsonPath("$.content[0].name").value("$tag Yyy custom"))
+            .andExpect(jsonPath("$.content[1].name").value("$tag Zzz custom"))
+            .andExpect(jsonPath("$.content[2].name").value("$tag Aaa catalog"))
+
+        send(get("/api/exercises").param("q", tag).param("source", "CUSTOM"), alice)
+            .andExpect(jsonPath("$.page.totalElements").value(2))
+            .andExpect(jsonPath("$.content[0].custom").value(true))
+        send(get("/api/exercises").param("q", tag).param("source", "CATALOG"), alice)
+            .andExpect(jsonPath("$.page.totalElements").value(2))
+            .andExpect(jsonPath("$.content[0].custom").value(false))
+        // Another user has no custom exercises
+        send(get("/api/exercises").param("q", tag).param("source", "CUSTOM"), bob)
+            .andExpect(jsonPath("$.page.totalElements").value(0))
+        send(get("/api/exercises").param("source", "OTHER"), alice).andExpect(status().isBadRequest)
     }
 
     @Test

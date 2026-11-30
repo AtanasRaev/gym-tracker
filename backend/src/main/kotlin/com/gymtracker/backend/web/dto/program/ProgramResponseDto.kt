@@ -38,7 +38,9 @@ data class ProgramExerciseResponseDto(
     val position: Int,
     val restSeconds: Int?,
     val notes: String?,
-    val sets: List<ProgramSetResponseDto>
+    val sets: List<ProgramSetResponseDto>,
+    /** Variants B and C of this slot, in rotation order. */
+    val alternates: List<ProgramExerciseResponseDto> = emptyList()
 )
 
 data class ProgramSetResponseDto(

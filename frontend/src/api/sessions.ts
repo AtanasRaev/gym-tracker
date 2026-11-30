@@ -14,6 +14,8 @@ export interface SessionSummary {
 export interface SessionSet {
   id: number
   position: number
+  /** The planned reps from the program, or null. */
+  targetReps: number | null
   reps: number | null
   kg: number | null
   completed: boolean
@@ -33,6 +35,8 @@ export interface SessionExercise {
   exerciseId: number
   exerciseName: string
   position: number
+  /** The program variant: 0 = A, 1 = B, 2 = C. Null when the slot has no alternates. */
+  variant: number | null
   sets: SessionSet[]
   previous: PreviousExercise | null
   settings: ExerciseSetting[]

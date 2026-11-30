@@ -8,6 +8,8 @@ import {
   fetchProgram,
   updateProgram,
   type Program,
+  type ProgramExercise,
+  type ProgramExerciseInput,
   type ProgramInput,
 } from '../api/programs'
 import { startSession } from '../api/sessions'
@@ -18,6 +20,7 @@ interface DraftSet {
   key: string
   id?: number
   targetReps: string
+  /** Not shown. Kept so that a save does not delete a weight saved before. */
   targetKg: string
 }
 
@@ -29,7 +32,13 @@ interface DraftExercise {
   restSeconds: string
   notes: string
   sets: DraftSet[]
+  /** Variants B and C. Always empty on an alternate. */
+  alternates: DraftExercise[]
 }
+
+/** The most variants of one slot: A, B and C. */
+const MAX_VARIANTS = 3
+const VARIANT_LETTERS = ['A', 'B', 'C']
 
 interface DraftWorkout {
   key: string
@@ -56,22 +65,54 @@ function toDraft(program: Program): Draft {
       key: newKey(),
       id: w.id,
       name: w.name,
-      exercises: w.exercises.map((e) => ({
-        key: newKey(),
-        id: e.id,
-        exerciseId: e.exerciseId,
-        exerciseName: e.exerciseName,
-        restSeconds: toText(e.restSeconds),
-        notes: e.notes ?? '',
-        sets: e.sets.map((s) => ({
-          key: newKey(),
-          id: s.id,
-          targetReps: toText(s.targetReps),
-          targetKg: toText(s.targetKg),
-        })),
-      })),
+      exercises: w.exercises.map(toDraftExercise),
     })),
   }
+}
+
+function toDraftExercise(e: ProgramExercise): DraftExercise {
+  return {
+    key: newKey(),
+    id: e.id,
+    exerciseId: e.exerciseId,
+    exerciseName: e.exerciseName,
+    restSeconds: toText(e.restSeconds),
+    notes: e.notes ?? '',
+    sets: e.sets.map((s) => ({
+      key: newKey(),
+      id: s.id,
+      targetReps: toText(s.targetReps),
+      targetKg: toText(s.targetKg),
+    })),
+    alternates: (e.alternates ?? []).map(toDraftExercise),
+  }
+}
+
+function newDraftExercise(exercise: Exercise): DraftExercise {
+  return {
+    key: newKey(),
+    exerciseId: exercise.id,
+    exerciseName: exercise.name,
+    restSeconds: '',
+    notes: '',
+    sets: [1, 2, 3].map(() => ({ key: newKey(), targetReps: '10', targetKg: '' })),
+    alternates: [],
+  }
+}
+
+function toExerciseInput(e: DraftExercise): ProgramExerciseInput {
+  return {
+    id: e.id,
+    exerciseId: e.exerciseId,
+    restSeconds: toNumber(e.restSeconds),
+    notes: e.notes.trim() || null,
+    sets: e.sets.map((s) => ({ id: s.id, targetReps: toNumber(s.targetReps)!, targetKg: toNumber(s.targetKg) })),
+  }
+}
+
+/** Applies [change] to the exercise or alternate with [key]. */
+function mapExercise(list: DraftExercise[], key: string, change: (e: DraftExercise) => DraftExercise): DraftExercise[] {
+  return list.map((e) => (e.key === key ? change(e) : { ...e, alternates: mapExercise(e.alternates, key, change) }))
 }
 
 function toInput(draft: Draft): ProgramInput {
@@ -82,13 +123,7 @@ function toInput(draft: Draft): ProgramInput {
     workouts: draft.workouts.map((w) => ({
       id: w.id,
       name: w.name.trim(),
-      exercises: w.exercises.map((e) => ({
-        id: e.id,
-        exerciseId: e.exerciseId,
-        restSeconds: toNumber(e.restSeconds),
-        notes: e.notes.trim() || null,
-        sets: e.sets.map((s) => ({ id: s.id, targetReps: toNumber(s.targetReps)!, targetKg: toNumber(s.targetKg) })),
-      })),
+      exercises: w.exercises.map((e) => ({ ...toExerciseInput(e), alternates: e.alternates.map(toExerciseInput) })),
     })),
   }
 }
@@ -100,8 +135,11 @@ function validate(draft: Draft): FieldErrors {
   draft.workouts.forEach((w, wi) => {
     const wp = `workouts[${wi}]`
     if (!w.name.trim()) errors[`${wp}.name`] = 'Name cannot be empty'
-    w.exercises.forEach((e, ei) => {
-      const ep = `${wp}.exercises[${ei}]`
+    const variants = w.exercises.flatMap((e, ei) => [
+      { e, ep: `${wp}.exercises[${ei}]` },
+      ...e.alternates.map((a, ai) => ({ e: a, ep: `${wp}.exercises[${ei}].alternates[${ai}]` })),
+    ])
+    variants.forEach(({ e, ep }) => {
       const rest = toNumber(e.restSeconds)
       if (e.restSeconds.trim() && (rest === null || !Number.isInteger(rest) || rest < 0 || rest > 3600)) {
         errors[`${ep}.restSeconds`] = 'Rest must be 0 to 3600 seconds'
@@ -111,10 +149,6 @@ function validate(draft: Draft): FieldErrors {
         const reps = toNumber(s.targetReps)
         if (reps === null || !Number.isInteger(reps) || reps < 1 || reps > 1000) {
           errors[`${sp}.targetReps`] = 'Reps must be 1 to 1000'
-        }
-        const kg = toNumber(s.targetKg)
-        if (s.targetKg.trim() && (kg === null || kg < 0 || kg > 9999.99)) {
-          errors[`${sp}.targetKg`] = 'Weight must be 0 to 9999.99 kg'
         }
       })
     })
@@ -149,8 +183,8 @@ export default function ProgramEditorPage() {
   const [errors, setErrors] = useState<FieldErrors>({})
   const [message, setMessage] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  // The workout that gets the exercise from the picker
-  const [pickerFor, setPickerFor] = useState<string | null>(null)
+  // The workout that gets the exercise from the picker. With a slot, the exercise becomes an alternate of it.
+  const [pickerFor, setPickerFor] = useState<{ workout: string; slot?: string } | null>(null)
 
   useEffect(() => {
     if (programId === null) return
@@ -184,25 +218,17 @@ export default function ProgramEditorPage() {
   }
 
   function updateExercise(workoutKey: string, key: string, change: (e: DraftExercise) => DraftExercise) {
-    updateWorkout(workoutKey, (w) => ({ ...w, exercises: w.exercises.map((e) => (e.key === key ? change(e) : e)) }))
+    updateWorkout(workoutKey, (w) => ({ ...w, exercises: mapExercise(w.exercises, key, change) }))
   }
 
   function addExercise(exercise: Exercise) {
     if (!pickerFor) return
-    updateWorkout(pickerFor, (w) => ({
-      ...w,
-      exercises: [
-        ...w.exercises,
-        {
-          key: newKey(),
-          exerciseId: exercise.id,
-          exerciseName: exercise.name,
-          restSeconds: '',
-          notes: '',
-          sets: [1, 2, 3].map(() => ({ key: newKey(), targetReps: '10', targetKg: '' })),
-        },
-      ],
-    }))
+    const { workout, slot } = pickerFor
+    if (slot) {
+      updateExercise(workout, slot, (e) => ({ ...e, alternates: [...e.alternates, newDraftExercise(exercise)] }))
+    } else {
+      updateWorkout(workout, (w) => ({ ...w, exercises: [...w.exercises, newDraftExercise(exercise)] }))
+    }
     setPickerFor(null)
   }
 
@@ -261,6 +287,72 @@ export default function ProgramEditorPage() {
       setMessage(err instanceof ApiError ? err.message : 'Could not delete the program. Try again.')
       setBusy(false)
     }
+  }
+
+  /** The sets, rest and notes of one exercise or alternate. [ep] is its error path. */
+  function renderPlan(workoutKey: string, exercise: DraftExercise, ep: string) {
+    const err = (path: string) => errors[path]
+    return (
+      <>
+        <table className="sets-table">
+          <thead>
+            <tr>
+              <th>Set</th>
+              <th>Reps</th>
+              <th aria-label="Remove" />
+            </tr>
+          </thead>
+          <tbody>
+            {exercise.sets.map((set, si) => {
+              const sp = `${ep}.sets[${si}]`
+              const changeSet = (patch: Partial<DraftSet>) =>
+                updateExercise(workoutKey, exercise.key, (e) => ({
+                  ...e,
+                  sets: e.sets.map((s) => (s.key === set.key ? { ...s, ...patch } : s)),
+                }))
+              return (
+                <tr key={set.key}>
+                  <td className="set-number">{si + 1}</td>
+                  <td>
+                    <input inputMode="numeric" aria-label={`Set ${si + 1} reps`} value={set.targetReps}
+                      aria-invalid={err(`${sp}.targetReps`) ? true : undefined}
+                      title={err(`${sp}.targetReps`)}
+                      onChange={(e) => changeSet({ targetReps: e.target.value })} />
+                  </td>
+                  <td>
+                    <button type="button" className="icon-button" aria-label={`Remove set ${si + 1}`}
+                      onClick={() => updateExercise(workoutKey, exercise.key, (e) => ({ ...e, sets: e.sets.filter((s) => s.key !== set.key) }))}>×</button>
+                  </td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+        {exercise.sets.map((_, si) => err(`${ep}.sets[${si}].targetReps`) ?? err(`${ep}.sets[${si}].targetKg`)).filter(Boolean).slice(0, 1).map((m) => (
+          <p key="set-error" className="field-error">{m}</p>
+        ))}
+
+        <div className="exercise-footer">
+          <button type="button" className="link-button" disabled={exercise.sets.length >= 20}
+            onClick={() => updateExercise(workoutKey, exercise.key, (e) => {
+              const last = e.sets[e.sets.length - 1]
+              return { ...e, sets: [...e.sets, { key: newKey(), targetReps: last?.targetReps ?? '10', targetKg: '' }] }
+            })}>
+            Add set
+          </button>
+          <label className="inline-field">
+            Rest
+            <input inputMode="numeric" placeholder="–" value={exercise.restSeconds}
+              aria-invalid={err(`${ep}.restSeconds`) ? true : undefined}
+              onChange={(e) => updateExercise(workoutKey, exercise.key, (x) => ({ ...x, restSeconds: e.target.value }))} />
+            s
+          </label>
+        </div>
+        {err(`${ep}.restSeconds`) && <p className="field-error">{err(`${ep}.restSeconds`)}</p>}
+        <input className="notes-input" placeholder="Notes" aria-label="Exercise notes" maxLength={2000} value={exercise.notes}
+          onChange={(e) => updateExercise(workoutKey, exercise.key, (x) => ({ ...x, notes: e.target.value }))} />
+      </>
+    )
   }
 
   if (!loaded) {
@@ -372,92 +464,64 @@ export default function ProgramEditorPage() {
 
             {workout.exercises.map((exercise, ei) => {
               const ep = `${wp}.exercises[${ei}]`
+              const rotates = exercise.alternates.length > 0
               return (
                 <div key={exercise.key} className="exercise-block">
                   <div className="exercise-header">
-                    <strong>{exercise.exerciseName}</strong>
+                    <strong>
+                      {rotates && <span className="variant-tag">A</span>}
+                      {exercise.exerciseName}
+                    </strong>
                     <div className="toolbar">
                       <button type="button" className="icon-button" aria-label="Move exercise up" disabled={ei === 0}
                         onClick={() => updateWorkout(workout.key, (w) => ({ ...w, exercises: move(w.exercises, ei, -1) }))}>↑</button>
                       <button type="button" className="icon-button" aria-label="Move exercise down" disabled={ei === workout.exercises.length - 1}
                         onClick={() => updateWorkout(workout.key, (w) => ({ ...w, exercises: move(w.exercises, ei, 1) }))}>↓</button>
-                      <button type="button" className="icon-button" aria-label="Remove exercise"
+                      <button type="button" className="icon-button" aria-label={rotates ? 'Remove exercise and its alternates' : 'Remove exercise'}
                         onClick={() => updateWorkout(workout.key, (w) => ({ ...w, exercises: w.exercises.filter((e) => e.key !== exercise.key) }))}>×</button>
                     </div>
                   </div>
                   {err(`${ep}.exerciseId`) && <p className="field-error">{err(`${ep}.exerciseId`)}</p>}
+                  {renderPlan(workout.key, exercise, ep)}
 
-                  <table className="sets-table">
-                    <thead>
-                      <tr>
-                        <th>Set</th>
-                        <th>Reps</th>
-                        <th>kg</th>
-                        <th aria-label="Remove" />
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {exercise.sets.map((set, si) => {
-                        const sp = `${ep}.sets[${si}]`
-                        const changeSet = (patch: Partial<DraftSet>) =>
-                          updateExercise(workout.key, exercise.key, (e) => ({
-                            ...e,
-                            sets: e.sets.map((s) => (s.key === set.key ? { ...s, ...patch } : s)),
-                          }))
-                        return (
-                          <tr key={set.key}>
-                            <td className="set-number">{si + 1}</td>
-                            <td>
-                              <input inputMode="numeric" aria-label={`Set ${si + 1} reps`} value={set.targetReps}
-                                aria-invalid={err(`${sp}.targetReps`) ? true : undefined}
-                                title={err(`${sp}.targetReps`)}
-                                onChange={(e) => changeSet({ targetReps: e.target.value })} />
-                            </td>
-                            <td>
-                              <input inputMode="decimal" aria-label={`Set ${si + 1} kg`} placeholder="–" value={set.targetKg}
-                                aria-invalid={err(`${sp}.targetKg`) ? true : undefined}
-                                title={err(`${sp}.targetKg`)}
-                                onChange={(e) => changeSet({ targetKg: e.target.value })} />
-                            </td>
-                            <td>
-                              <button type="button" className="icon-button" aria-label={`Remove set ${si + 1}`}
-                                onClick={() => updateExercise(workout.key, exercise.key, (e) => ({ ...e, sets: e.sets.filter((s) => s.key !== set.key) }))}>×</button>
-                            </td>
-                          </tr>
-                        )
-                      })}
-                    </tbody>
-                  </table>
-                  {exercise.sets.map((_, si) => err(`${ep}.sets[${si}].targetReps`) ?? err(`${ep}.sets[${si}].targetKg`)).filter(Boolean).slice(0, 1).map((m) => (
-                    <p key="set-error" className="field-error">{m}</p>
-                  ))}
+                  {exercise.alternates.map((alternate, ai) => {
+                    const ap = `${ep}.alternates[${ai}]`
+                    return (
+                      <div key={alternate.key} className="alternate-block">
+                        <div className="exercise-header">
+                          <strong>
+                            <span className="variant-tag">{VARIANT_LETTERS[ai + 1]}</span>
+                            {alternate.exerciseName}
+                          </strong>
+                          <button type="button" className="icon-button" aria-label={`Remove alternate ${alternate.exerciseName}`}
+                            onClick={() => updateExercise(workout.key, exercise.key, (e) => ({ ...e, alternates: e.alternates.filter((a) => a.key !== alternate.key) }))}>×</button>
+                        </div>
+                        {err(`${ap}.exerciseId`) && <p className="field-error">{err(`${ap}.exerciseId`)}</p>}
+                        {renderPlan(workout.key, alternate, ap)}
+                      </div>
+                    )
+                  })}
 
-                  <div className="exercise-footer">
-                    <button type="button" className="link-button" disabled={exercise.sets.length >= 20}
-                      onClick={() => updateExercise(workout.key, exercise.key, (e) => {
-                        const last = e.sets[e.sets.length - 1]
-                        return { ...e, sets: [...e.sets, { key: newKey(), targetReps: last?.targetReps ?? '10', targetKg: last?.targetKg ?? '' }] }
-                      })}>
-                      Add set
-                    </button>
-                    <label className="inline-field">
-                      Rest
-                      <input inputMode="numeric" placeholder="–" value={exercise.restSeconds}
-                        aria-invalid={err(`${ep}.restSeconds`) ? true : undefined}
-                        onChange={(e) => updateExercise(workout.key, exercise.key, (x) => ({ ...x, restSeconds: e.target.value }))} />
-                      s
-                    </label>
+                  <div className="alternate-footer">
+                    {rotates && (
+                      <p className="muted">
+                        Each session of this day uses the next one: {VARIANT_LETTERS.slice(0, exercise.alternates.length + 1).join(' → ')} → A.
+                      </p>
+                    )}
+                    {exercise.alternates.length + 1 < MAX_VARIANTS && (
+                      <button type="button" className="link-button"
+                        onClick={() => setPickerFor({ workout: workout.key, slot: exercise.key })}>
+                        Add alternate ({VARIANT_LETTERS[exercise.alternates.length + 1]})
+                      </button>
+                    )}
                   </div>
-                  {err(`${ep}.restSeconds`) && <p className="field-error">{err(`${ep}.restSeconds`)}</p>}
-                  <input className="notes-input" placeholder="Notes" aria-label="Exercise notes" maxLength={2000} value={exercise.notes}
-                    onChange={(e) => updateExercise(workout.key, exercise.key, (x) => ({ ...x, notes: e.target.value }))} />
                 </div>
               )
             })}
 
             <div className="panel-footer">
               <button type="button" className="button button--ghost" disabled={workout.exercises.length >= 30}
-                onClick={() => setPickerFor(workout.key)}>
+                onClick={() => setPickerFor({ workout: workout.key })}>
                 Add exercise to {workout.name.trim() || `day ${wi + 1}`}
               </button>
               {programId !== null && (

@@ -20,6 +20,9 @@ class SessionExercise(
     @Column(nullable = false)
     var position: Int,
 
+    /** The program variant: 0 = A, 1 = B, 2 = C. Null when the slot has no alternates. */
+    var variant: Int? = null,
+
     @OneToMany(mappedBy = "sessionExercise", cascade = [CascadeType.ALL], orphanRemoval = true)
     @OrderBy("position ASC")
     var sets: MutableList<SessionSet> = mutableListOf()

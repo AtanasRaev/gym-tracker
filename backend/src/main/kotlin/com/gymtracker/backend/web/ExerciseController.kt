@@ -1,6 +1,7 @@
 package com.gymtracker.backend.web
 
 import com.gymtracker.backend.service.ExerciseService
+import com.gymtracker.backend.service.ExerciseSource
 import com.gymtracker.backend.web.dto.exercise.ExerciseRequestDto
 import com.gymtracker.backend.web.dto.exercise.ExerciseResponseDto
 import jakarta.validation.Valid
@@ -31,7 +32,8 @@ class ExerciseController(
     /**
      * Pageable list: `?page=0&size=20&sort=name,asc`. Add `q=press` to find exercises by name,
      * `primaryMuscle=chest` to keep only the exercises with that primary muscle, and
-     * `secondaryMuscle=triceps` to keep only the exercises with that secondary muscle.
+     * `secondaryMuscle=triceps` to keep only the exercises with that secondary muscle, and
+     * `source=CUSTOM` or `source=CATALOG` to keep only the custom exercises or only the catalog.
      * A logged-in user also gets their custom exercises.
      */
     @GetMapping
@@ -40,9 +42,10 @@ class ExerciseController(
         @PageableDefault(size = 20, sort = ["name"], direction = Sort.Direction.ASC) pageable: Pageable,
         @RequestParam(required = false) @Size(max = 100) q: String?,
         @RequestParam(required = false) @Size(max = 100) primaryMuscle: String?,
-        @RequestParam(required = false) @Size(max = 100) secondaryMuscle: String?
+        @RequestParam(required = false) @Size(max = 100) secondaryMuscle: String?,
+        @RequestParam(required = false) source: ExerciseSource?
     ): PagedModel<ExerciseResponseDto> =
-        PagedModel(exerciseService.findAll(pageable, principal?.name, q, primaryMuscle, secondaryMuscle))
+        PagedModel(exerciseService.findAll(pageable, principal?.name, q, primaryMuscle, secondaryMuscle, source))
 
     /** The muscle names that the muscle filters accept, A to Z. */
     @GetMapping("/muscles")

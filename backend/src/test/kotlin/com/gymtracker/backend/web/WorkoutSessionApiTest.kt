@@ -132,8 +132,9 @@ class WorkoutSessionApiTest {
             .andExpect(jsonPath("$.finishedAt").doesNotExist())
             .andExpect(jsonPath("$.exercises[0].exerciseName").value("Squat"))
             .andExpect(jsonPath("$.exercises[0].sets.length()").value(2))
-            .andExpect(jsonPath("$.exercises[0].sets[0].reps").value(5))
-            .andExpect(jsonPath("$.exercises[0].sets[0].kg").value(100))
+            .andExpect(jsonPath("$.exercises[0].sets[0].targetReps").value(5))
+            .andExpect(jsonPath("$.exercises[0].sets[0].reps").isEmpty())
+            .andExpect(jsonPath("$.exercises[0].sets[0].kg").isEmpty())
             .andExpect(jsonPath("$.exercises[0].sets[0].completed").value(false))
             .andExpect(jsonPath("$.exercises[0].previous.sessionName").value("Legs B"))
             .andExpect(jsonPath("$.exercises[0].previous.sets.length()").value(2))
@@ -222,5 +223,46 @@ class WorkoutSessionApiTest {
 
         send(delete("/api/sessions/$id"), alice).andExpect(status().isNoContent)
         send(get("/api/sessions/$id"), alice).andExpect(status().isNotFound)
+    }
+
+    @Test
+    fun `start rotates the alternates of a slot and shows the last time of the chosen exercise`() {
+        val slot = legsA.exercises[0]
+        val alternate = ProgramExercise(parent = slot, exercise = bench, position = 1)
+        alternate.sets += ProgramSet(programExercise = alternate, position = 0, targetReps = 10)
+        slot.alternates += alternate
+        em.persist(alternate)
+        // Bench press two weeks ago, in another workout
+        history(alice, "Push", daysAgo = 14, finished = true, exercise = bench, sets = listOf(Triple(10, "60", true)))
+        em.flush()
+        em.clear()
+
+        // No earlier session of Legs A: variant A
+        val first = send(post("/api/sessions"), alice, mapOf("programWorkoutId" to legsA.id))
+            .andExpect(status().isCreated)
+            .andExpect(jsonPath("$.exercises[0].exerciseName").value("Squat"))
+            .andExpect(jsonPath("$.exercises[0].variant").value(0))
+        val firstId = tree(first).at("/id").asLong()
+        send(post("/api/sessions/$firstId/finish"), alice).andExpect(status().isOk)
+        em.flush()
+        em.clear()
+
+        // The last Legs A session had A: variant B, with its own sets and its own last time
+        val second = send(post("/api/sessions"), alice, mapOf("programWorkoutId" to legsA.id))
+            .andExpect(status().isCreated)
+            .andExpect(jsonPath("$.exercises[0].exerciseName").value("Bench Press"))
+            .andExpect(jsonPath("$.exercises[0].variant").value(1))
+            .andExpect(jsonPath("$.exercises[0].sets.length()").value(1))
+            .andExpect(jsonPath("$.exercises[0].sets[0].targetReps").value(10))
+            .andExpect(jsonPath("$.exercises[0].previous.sets[0].kg").value(60))
+        val secondId = tree(second).at("/id").asLong()
+        send(post("/api/sessions/$secondId/finish"), alice).andExpect(status().isOk)
+        em.flush()
+        em.clear()
+
+        // Back to A
+        send(post("/api/sessions"), alice, mapOf("programWorkoutId" to legsA.id))
+            .andExpect(jsonPath("$.exercises[0].exerciseName").value("Squat"))
+            .andExpect(jsonPath("$.exercises[0].variant").value(0))
     }
 }

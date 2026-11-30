@@ -30,6 +30,8 @@ data class SessionExerciseResponseDto(
     val exerciseId: Long,
     val exerciseName: String,
     val position: Int,
+    /** The program variant: 0 = A, 1 = B, 2 = C. Null when the slot has no alternates. */
+    val variant: Int?,
     val sets: List<SessionSetResponseDto>,
     /** The last time the user did this exercise, or null when there is no earlier finished session. */
     val previous: PreviousExerciseDto?,
@@ -40,6 +42,7 @@ data class SessionExerciseResponseDto(
 data class SessionSetResponseDto(
     val id: Long,
     val position: Int,
+    val targetReps: Int?,
     val reps: Int?,
     val kg: BigDecimal?,
     val completed: Boolean,

@@ -20,6 +20,8 @@ import { formatDate, formatDateTime, formatSet, newKey, toNumber, toText } from 
 interface DraftSet {
   key: string
   id?: number
+  /** From the backend. Not sent back. */
+  targetReps: number | null
   reps: string
   kg: string
   completed: boolean
@@ -31,6 +33,8 @@ interface DraftExercise {
   exerciseId: number
   exerciseName: string
   sets: DraftSet[]
+  /** From the backend. Not sent back. */
+  variant: number | null
   /** From the backend. Not sent back. */
   previous: PreviousExercise | null
   settings: ExerciseSetting[]
@@ -50,9 +54,10 @@ function toDraftExercise(e: SessionExercise): DraftExercise {
     id: e.id,
     exerciseId: e.exerciseId,
     exerciseName: e.exerciseName,
+    variant: e.variant,
     previous: e.previous,
     settings: e.settings,
-    sets: e.sets.map((s) => ({ key: newKey(), id: s.id, reps: toText(s.reps), kg: toText(s.kg), completed: s.completed })),
+    sets: e.sets.map((s) => ({ key: newKey(), id: s.id, targetReps: s.targetReps, reps: toText(s.reps), kg: toText(s.kg), completed: s.completed })),
   }
 }
 
@@ -213,9 +218,9 @@ export default function SessionPage() {
       updateExercise(exercise.key, (e) => ({ ...e, sets: e.sets.map((s) => (s.key === set.key ? { ...s, completed: false } : s)) }))
       return
     }
-    // An empty field takes the value of the same set last time
+    // An empty field takes the value of the same set last time, or the planned reps
     const last = exercise.previous?.sets[index]
-    const reps = set.reps.trim() || (last ? String(last.reps) : '')
+    const reps = set.reps.trim() || toText(last?.reps ?? set.targetReps)
     const kg = set.kg.trim() || (last ? String(last.kg) : '')
     if (toNumber(reps) === null) return setRowErrors((r) => ({ ...r, [set.key]: 'Enter the reps.' }))
     if (toNumber(kg) === null) return setRowErrors((r) => ({ ...r, [set.key]: 'Enter the weight. Use 0 for bodyweight.' }))
@@ -236,9 +241,10 @@ export default function SessionPage() {
           key: newKey(),
           exerciseId: exercise.id,
           exerciseName: exercise.name,
+          variant: null,
           previous: null,
           settings: [],
-          sets: [{ key: newKey(), reps: '', kg: '', completed: false }],
+          sets: [{ key: newKey(), targetReps: null, reps: '', kg: '', completed: false }],
         },
       ],
     }))
@@ -310,7 +316,12 @@ export default function SessionPage() {
       {draft.exercises.map((exercise, ei) => (
         <section key={exercise.key} className="panel">
           <div className="panel-header">
-            <h2 className="exercise-title">{exercise.exerciseName}</h2>
+            <h2 className="exercise-title">
+              {exercise.variant !== null && (
+                <span className="variant-tag" title="The program alternates this exercise">{'ABC'[exercise.variant]}</span>
+              )}
+              {exercise.exerciseName}
+            </h2>
             <button
               type="button"
               className="icon-button"
@@ -372,7 +383,7 @@ export default function SessionPage() {
                     </td>
                     <td>
                       <input inputMode="numeric" aria-label={`Set ${si + 1} reps`} value={set.reps}
-                        placeholder={last ? String(last.reps) : ''}
+                        placeholder={toText(last?.reps ?? set.targetReps)}
                         aria-invalid={fieldErrors[`${path}.reps`] ? true : undefined}
                         onChange={(e) => changeSet({ reps: e.target.value })} />
                     </td>
@@ -398,7 +409,7 @@ export default function SessionPage() {
             <button type="button" className="link-button" disabled={exercise.sets.length >= 30}
               onClick={() => updateExercise(exercise.key, (e) => {
                 const lastSet = e.sets[e.sets.length - 1]
-                return { ...e, sets: [...e.sets, { key: newKey(), reps: lastSet?.reps ?? '', kg: lastSet?.kg ?? '', completed: false }] }
+                return { ...e, sets: [...e.sets, { key: newKey(), targetReps: lastSet?.targetReps ?? null, reps: lastSet?.reps ?? '', kg: lastSet?.kg ?? '', completed: false }] }
               })}>
               Add set
             </button>
