@@ -60,7 +60,12 @@ data class ProgramExerciseRequestDto(
 
     @field:Valid
     @field:Size(max = 20, message = "An exercise can have at most 20 sets")
-    val sets: List<ProgramSetRequestDto> = emptyList()
+    val sets: List<ProgramSetRequestDto> = emptyList(),
+
+    /** Variants B and C of this slot. An alternate cannot have alternates. */
+    @field:Valid
+    @field:Size(max = 2, message = "An exercise can have at most 2 alternates")
+    val alternates: List<ProgramExerciseRequestDto> = emptyList()
 )
 
 data class ProgramSetRequestDto(

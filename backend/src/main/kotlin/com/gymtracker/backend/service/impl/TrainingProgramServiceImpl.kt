@@ -133,6 +133,23 @@ class TrainingProgramServiceImpl(
             create = { r, i -> ProgramSet(programExercise = programExercise, position = i, targetReps = r.targetReps!!) },
             update = { set, r, i, _ -> applySet(set, r, i) }
         )
+        if (programExercise.parent != null) {
+            if (request.alternates.isNotEmpty()) {
+                throw FieldException(HttpStatus.BAD_REQUEST, "$path.alternates", "An alternate cannot have alternates.")
+            }
+            return
+        }
+        // Alternates have position 1 (B) and 2 (C). The slot itself is A.
+        syncChildren(
+            current = programExercise.alternates,
+            requested = request.alternates,
+            path = "$path.alternates",
+            idOf = { it.id },
+            owner = "exercise",
+            requestIdOf = { it.id },
+            create = { r, i -> ProgramExercise(parent = programExercise, exercise = exercises.getValue(r.exerciseId!!), position = i + 1) },
+            update = { alternate, r, i, p -> applyExercise(alternate, r, i + 1, p, exercises) }
+        )
     }
 
     private fun applySet(set: ProgramSet, request: ProgramSetRequestDto, position: Int) {
@@ -146,17 +163,21 @@ class TrainingProgramServiceImpl(
      * and the custom exercises of other users.
      */
     private fun loadExercises(request: ProgramRequestDto, userId: UUID): Map<Long, Exercise> {
-        val ids = request.workouts.flatMap { w -> w.exercises.mapNotNull { it.exerciseId } }.toSet()
+        val ids = request.workouts
+            .flatMap { w -> w.exercises.flatMap { e -> listOf(e) + e.alternates } }
+            .mapNotNull { it.exerciseId }
+            .toSet()
         val found = exerciseRepository.findAllVisible(ids, userId).associateBy { it.id!! }
+        fun check(exercise: ProgramExerciseRequestDto, path: String) {
+            if (exercise.exerciseId !in found) {
+                throw FieldException(HttpStatus.BAD_REQUEST, "$path.exerciseId", "This exercise does not exist.")
+            }
+        }
         request.workouts.forEachIndexed { w, workout ->
             workout.exercises.forEachIndexed { e, exercise ->
-                if (exercise.exerciseId !in found) {
-                    throw FieldException(
-                        HttpStatus.BAD_REQUEST,
-                        "workouts[$w].exercises[$e].exerciseId",
-                        "This exercise does not exist."
-                    )
-                }
+                val path = "workouts[$w].exercises[$e]"
+                check(exercise, path)
+                exercise.alternates.forEachIndexed { a, alternate -> check(alternate, "$path.alternates[$a]") }
             }
         }
         return found
@@ -184,20 +205,21 @@ class TrainingProgramServiceImpl(
                 id = w.id!!,
                 name = w.name,
                 position = w.position,
-                exercises = w.exercises.map { e ->
-                    ProgramExerciseResponseDto(
-                        id = e.id!!,
-                        exerciseId = e.exercise.id!!,
-                        exerciseName = e.exercise.name,
-                        position = e.position,
-                        restSeconds = e.restSeconds,
-                        notes = e.notes,
-                        sets = e.sets.map { s ->
-                            ProgramSetResponseDto(id = s.id!!, position = s.position, targetReps = s.targetReps, targetKg = s.targetKg)
-                        }
-                    )
-                }
+                exercises = w.exercises.map { it.toResponseDto() }
             )
         }
+    )
+
+    private fun ProgramExercise.toResponseDto(): ProgramExerciseResponseDto = ProgramExerciseResponseDto(
+        id = id!!,
+        exerciseId = exercise.id!!,
+        exerciseName = exercise.name,
+        position = position,
+        restSeconds = restSeconds,
+        notes = notes,
+        sets = sets.map { s ->
+            ProgramSetResponseDto(id = s.id!!, position = s.position, targetReps = s.targetReps, targetKg = s.targetKg)
+        },
+        alternates = alternates.map { it.toResponseDto() }
     )
 }

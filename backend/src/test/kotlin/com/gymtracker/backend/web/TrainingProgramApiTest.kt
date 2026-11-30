@@ -178,6 +178,65 @@ class TrainingProgramApiTest {
     }
 
     @Test
+    fun `saves alternates with their own sets and keeps their ids on update`() {
+        val slot = mapOf(
+            "exerciseId" to squat, "sets" to listOf(mapOf("targetReps" to 8)),
+            "alternates" to listOf(mapOf("exerciseId" to bench, "restSeconds" to 90, "sets" to listOf(mapOf("targetReps" to 10), mapOf("targetReps" to 10))))
+        )
+        val created = send(post("/api/programs"), alice, mapOf("name" to "PPL", "workouts" to listOf(mapOf("name" to "Push", "exercises" to listOf(slot)))))
+            .andExpect(status().isCreated)
+            .andExpect(jsonPath("$.workouts[0].exercises.length()").value(1))
+            .andExpect(jsonPath("$.workouts[0].exercises[0].exerciseName").value("Squat"))
+            .andExpect(jsonPath("$.workouts[0].exercises[0].alternates.length()").value(1))
+            .andExpect(jsonPath("$.workouts[0].exercises[0].alternates[0].exerciseName").value("Bench Press"))
+            .andExpect(jsonPath("$.workouts[0].exercises[0].alternates[0].position").value(1))
+            .andExpect(jsonPath("$.workouts[0].exercises[0].alternates[0].restSeconds").value(90))
+            .andExpect(jsonPath("$.workouts[0].exercises[0].alternates[0].sets.length()").value(2))
+        val programId = readId(created, "/id")
+        val workoutId = readId(created, "/workouts/0/id")
+        val slotId = readId(created, "/workouts/0/exercises/0/id")
+        val alternateId = readId(created, "/workouts/0/exercises/0/alternates/0/id")
+        em.clear()
+
+        // Keep B, add C
+        val updated = mapOf(
+            "exerciseId" to squat, "id" to slotId, "sets" to listOf(mapOf("targetReps" to 8)),
+            "alternates" to listOf(
+                mapOf("id" to alternateId, "exerciseId" to bench, "sets" to listOf(mapOf("targetReps" to 12))),
+                mapOf("exerciseId" to squat, "sets" to listOf(mapOf("targetReps" to 5)))
+            )
+        )
+        send(put("/api/programs/$programId"), alice, mapOf("name" to "PPL", "workouts" to listOf(mapOf("id" to workoutId, "name" to "Push", "exercises" to listOf(updated)))))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.workouts[0].exercises[0].id").value(slotId))
+            .andExpect(jsonPath("$.workouts[0].exercises[0].alternates[0].id").value(alternateId))
+            .andExpect(jsonPath("$.workouts[0].exercises[0].alternates[0].sets[0].targetReps").value(12))
+            .andExpect(jsonPath("$.workouts[0].exercises[0].alternates[1].position").value(2))
+        em.clear()
+
+        // Remove the whole slot. The alternates go with it.
+        send(put("/api/programs/$programId"), alice, mapOf("name" to "PPL", "workouts" to listOf(mapOf("id" to workoutId, "name" to "Push"))))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.workouts[0].exercises.length()").value(0))
+    }
+
+    @Test
+    fun `rejects nested alternates, a fourth variant and an unknown alternate exercise`() {
+        fun program(alternates: List<Any>) = mapOf(
+            "name" to "P",
+            "workouts" to listOf(mapOf("name" to "Push", "exercises" to listOf(mapOf("exerciseId" to squat, "alternates" to alternates))))
+        )
+        send(post("/api/programs"), alice, program(listOf(mapOf("exerciseId" to bench, "alternates" to listOf(mapOf("exerciseId" to squat))))))
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.fieldErrors['workouts[0].exercises[0].alternates[0].alternates']").exists())
+        send(post("/api/programs"), alice, program(List(3) { mapOf("exerciseId" to bench) }))
+            .andExpect(status().isBadRequest)
+        send(post("/api/programs"), alice, program(listOf(mapOf("exerciseId" to 999_999_999))))
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.fieldErrors['workouts[0].exercises[0].alternates[0].exerciseId']").exists())
+    }
+
+    @Test
     fun `requires a login`() {
         mvc.perform(get("/api/programs")).andExpect(status().isUnauthorized)
     }

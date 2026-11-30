@@ -72,14 +72,26 @@ class WorkoutSessionServiceImpl(
         val session = WorkoutSession(user = user, programWorkout = workout, name = name)
 
         // Copy the plan. Later changes to the program do not change this session.
-        workout?.exercises?.forEach { planned ->
-            val exercise = SessionExercise(session = session, exercise = planned.exercise, position = planned.position)
+        // reps and kg stay empty: the user enters the values of the workout.
+        val lastExerciseIds = workout
+            ?.let { sessionRepository.findFirstByUserIdAndProgramWorkoutIdAndFinishedAtIsNotNullOrderByStartedAtDesc(user.id, it.id!!) }
+            ?.exercises?.map { it.exercise.id!! }?.toSet()
+            .orEmpty()
+        workout?.exercises?.forEach { slot ->
+            val variants = slot.variants
+            val variant = nextVariant(variants.map { it.exercise.id!! }, lastExerciseIds)
+            val planned = variants[variant]
+            val exercise = SessionExercise(
+                session = session,
+                exercise = planned.exercise,
+                position = slot.position,
+                variant = if (variants.size > 1) variant else null
+            )
             planned.sets.forEach { set ->
                 exercise.sets += SessionSet(
                     sessionExercise = exercise,
                     position = set.position,
-                    reps = set.targetReps,
-                    kg = set.targetKg
+                    targetReps = set.targetReps
                 )
             }
             session.exercises += exercise
@@ -196,10 +208,12 @@ class WorkoutSessionServiceImpl(
                     exerciseId = exerciseId,
                     exerciseName = e.exercise.name,
                     position = e.position,
+                    variant = e.variant,
                     sets = e.sets.map { s ->
                         SessionSetResponseDto(
                             id = s.id!!,
                             position = s.position,
+                            targetReps = s.targetReps,
                             reps = s.reps,
                             kg = s.kg,
                             completed = s.completedAt != null,
@@ -211,6 +225,15 @@ class WorkoutSessionServiceImpl(
                 )
             }
         )
+    }
+
+    /**
+     * The variant after the one in the last session of the same workout: A, B, C, then A again.
+     * Variant A when the last session has none of the variants.
+     */
+    private fun nextVariant(variantExerciseIds: List<Long>, lastExerciseIds: Set<Long>): Int {
+        val last = variantExerciseIds.indexOfLast { it in lastExerciseIds }
+        return if (last < 0) 0 else (last + 1) % variantExerciseIds.size
     }
 
     /** The last time the user did each exercise, before this session started. */

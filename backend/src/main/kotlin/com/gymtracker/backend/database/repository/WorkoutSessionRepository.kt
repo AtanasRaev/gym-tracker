@@ -10,4 +10,10 @@ interface WorkoutSessionRepository : JpaRepository<WorkoutSession, Long> {
     fun findAllByUserIdOrderByStartedAtDesc(userId: UUID): List<WorkoutSession>
 
     fun findByIdAndUserId(id: Long, userId: UUID): WorkoutSession?
+
+    /** The last finished session of a program workout. */
+    fun findFirstByUserIdAndProgramWorkoutIdAndFinishedAtIsNotNullOrderByStartedAtDesc(
+        userId: UUID,
+        programWorkoutId: Long
+    ): WorkoutSession?
 }

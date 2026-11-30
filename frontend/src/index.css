@@ -578,6 +578,47 @@ input[aria-invalid='true'] {
   flex: 1;
 }
 
+/* The A, B or C label of an exercise that the program alternates */
+.variant-tag {
+  display: inline-block;
+  min-width: 1.5em;
+  margin-right: 8px;
+  padding: 0 6px;
+  border-radius: 6px;
+  background: var(--tag-bg);
+  color: var(--accent);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  text-align: center;
+  vertical-align: 0.1em;
+}
+
+.alternate-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-left: 4px;
+  padding: 10px 0 2px 12px;
+  border-left: 2px solid var(--border);
+}
+
+.alternate-block .exercise-header {
+  justify-content: space-between;
+}
+
+.alternate-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.alternate-footer .muted {
+  margin: 0;
+  font-size: 0.875rem;
+}
+
 .exercise-footer {
   display: flex;
   align-items: center;

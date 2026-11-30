@@ -25,6 +25,8 @@ export interface ProgramExercise {
   restSeconds: number | null
   notes: string | null
   sets: ProgramSet[]
+  /** Variants B and C of this slot. A session uses A, B, C, A, ... */
+  alternates: ProgramExercise[]
 }
 
 export interface ProgramWorkout {
@@ -55,14 +57,16 @@ export interface ProgramInput {
   workouts: {
     id?: number
     name: string
-    exercises: {
-      id?: number
-      exerciseId: number
-      restSeconds: number | null
-      notes: string | null
-      sets: { id?: number; targetReps: number; targetKg: number | null }[]
-    }[]
+    exercises: (ProgramExerciseInput & { alternates: ProgramExerciseInput[] })[]
   }[]
+}
+
+export interface ProgramExerciseInput {
+  id?: number
+  exerciseId: number
+  restSeconds: number | null
+  notes: string | null
+  sets: { id?: number; targetReps: number; targetKg: number | null }[]
 }
 
 export function fetchPrograms(signal?: AbortSignal): Promise<ProgramSummary[]> {
