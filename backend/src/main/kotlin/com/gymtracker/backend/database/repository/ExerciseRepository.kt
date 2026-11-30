@@ -21,6 +21,8 @@ interface ExerciseRepository : JpaRepository<Exercise, Long> {
      * Finds the exercises that [userId] can see, whose name contains [namePattern], that have
      * [primaryMuscle] as a primary muscle, and that have [secondaryMuscle] as a secondary muscle.
      * An empty value does not filter. [namePattern] must be lowercase, with `%`, `_` and `\` escaped.
+     * [source] is `CUSTOM` for only the custom exercises of the user, or `CATALOG` for only the catalog.
+     * The custom exercises of the user come first. The sort of [pageable] orders the rows in each group.
      */
     @Query(
         """
@@ -31,6 +33,10 @@ interface ExerciseRepository : JpaRepository<Exercise, Long> {
                 SELECT m FROM e.primaryMuscles m WHERE lower(m.name) = lower(:primaryMuscle)))
           AND (:secondaryMuscle = '' OR EXISTS (
                 SELECT m FROM e.secondaryMuscles m WHERE lower(m.name) = lower(:secondaryMuscle)))
+          AND (:source = ''
+                OR (:source = 'CUSTOM' AND e.owner IS NOT NULL)
+                OR (:source = 'CATALOG' AND e.owner IS NULL))
+        ORDER BY CASE WHEN e.owner IS NULL THEN 1 ELSE 0 END
         """
     )
     fun search(
@@ -38,6 +44,7 @@ interface ExerciseRepository : JpaRepository<Exercise, Long> {
         namePattern: String,
         primaryMuscle: String,
         secondaryMuscle: String,
+        source: String,
         pageable: Pageable
     ): Page<Exercise>
 

@@ -815,7 +815,7 @@ input[aria-invalid='true'] {
 
 .picker-filters {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
   padding: 8px 12px;
   border-bottom: 1px solid var(--border);
@@ -1191,4 +1191,21 @@ input[aria-invalid='true'] {
   border-style: dashed;
   opacity: 0.5;
   cursor: not-allowed;
+}
+
+.picker-more {
+  display: flex;
+  justify-content: center;
+  padding: 8px 0 4px;
+}
+
+/* On a phone, "Show" takes its own row above the two muscle filters */
+@media (max-width: 480px) {
+  .picker-filters {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .picker-filters label:first-child {
+    grid-column: 1 / -1;
+  }
 }

@@ -17,7 +17,8 @@ interface ExerciseService {
         email: String? = null,
         query: String? = null,
         primaryMuscle: String? = null,
-        secondaryMuscle: String? = null
+        secondaryMuscle: String? = null,
+        source: ExerciseSource? = null
     ): Page<ExerciseResponseDto>
 
     /** The names of the muscle groups that at least one exercise uses, A to Z. */

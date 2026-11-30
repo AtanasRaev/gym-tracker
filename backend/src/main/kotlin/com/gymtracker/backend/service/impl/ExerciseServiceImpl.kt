@@ -7,6 +7,7 @@ import com.gymtracker.backend.database.repository.MuscleGroupRepository
 import com.gymtracker.backend.database.repository.UserEntityRepository
 import com.gymtracker.backend.exception.FieldException
 import com.gymtracker.backend.service.ExerciseService
+import com.gymtracker.backend.service.ExerciseSource
 import com.gymtracker.backend.service.requireByEmail
 import com.gymtracker.backend.web.dto.exercise.ExerciseRequestDto
 import com.gymtracker.backend.web.dto.exercise.ExerciseResponseDto
@@ -31,14 +32,18 @@ class ExerciseServiceImpl(
         email: String?,
         query: String?,
         primaryMuscle: String?,
-        secondaryMuscle: String?
+        secondaryMuscle: String?,
+        source: ExerciseSource?
     ): Page<ExerciseResponseDto> {
         // A session for a deleted user only sees the catalog
         val userId = email?.let { userRepository.findByEmailIgnoreCase(normalizeEmail(it))?.id }
         val namePattern = query?.trim().orEmpty().lowercase()
             .replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
         return exerciseRepository
-            .search(userId, namePattern, primaryMuscle?.trim().orEmpty(), secondaryMuscle?.trim().orEmpty(), pageable)
+            .search(
+                userId, namePattern, primaryMuscle?.trim().orEmpty(), secondaryMuscle?.trim().orEmpty(),
+                source?.name.orEmpty(), pageable
+            )
             .map { it.toDto() }
     }
 

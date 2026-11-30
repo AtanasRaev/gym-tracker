@@ -64,22 +64,27 @@ export interface Page<T> {
   }
 }
 
+/** CUSTOM keeps only the user's custom exercises. CATALOG keeps only the catalog. */
+export type ExerciseSource = 'CUSTOM' | 'CATALOG'
+
 /**
- * One page of the catalog. With `query`, only the exercises whose name contains it.
- * With `muscles.primary` or `muscles.secondary`, only the exercises that have that muscle
- * in that role.
+ * One page of exercises: the user's custom exercises first, then the catalog.
+ * With `query`, only the exercises whose name contains it. With `filters.primary` or
+ * `filters.secondary`, only the exercises that have that muscle in that role.
+ * With `filters.source`, only the custom exercises or only the catalog.
  */
 export async function fetchExercises(
   page: number,
   size: number,
   signal?: AbortSignal,
   query?: string,
-  muscles?: { primary?: string; secondary?: string },
+  filters?: { primary?: string; secondary?: string; source?: ExerciseSource },
 ): Promise<Page<Exercise>> {
   const params = new URLSearchParams({ page: String(page), size: String(size), sort: 'name,asc' })
   if (query?.trim()) params.set('q', query.trim())
-  if (muscles?.primary) params.set('primaryMuscle', muscles.primary)
-  if (muscles?.secondary) params.set('secondaryMuscle', muscles.secondary)
+  if (filters?.primary) params.set('primaryMuscle', filters.primary)
+  if (filters?.secondary) params.set('secondaryMuscle', filters.secondary)
+  if (filters?.source) params.set('source', filters.source)
   const response = await fetch(`/api/exercises?${params}`, { signal, credentials: 'include' })
   if (!response.ok) {
     throw new Error(`Failed to load exercises (HTTP ${response.status})`)

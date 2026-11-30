@@ -7,6 +7,7 @@ import {
   formatEnum,
   thumbnailUrl,
   type Exercise,
+  type ExerciseSource,
 } from '../api/exercises'
 import ExerciseForm from './ExerciseForm'
 
@@ -29,13 +30,20 @@ const LIST: View = { kind: 'list' }
  * The + button adds an exercise. A click on the row shows all the details of the exercise.
  * The user can also create, edit and delete their own custom exercises here.
  */
+const PAGE_SIZE = 30
+
 export default function ExercisePicker({ open, onPick, onClose }: ExercisePickerProps) {
   const dialogRef = useRef<HTMLDialogElement>(null)
   const [query, setQuery] = useState('')
   const [primary, setPrimary] = useState('')
   const [secondary, setSecondary] = useState('')
+  const [source, setSource] = useState<ExerciseSource | ''>('')
   const [muscles, setMuscles] = useState<string[]>([])
   const [results, setResults] = useState<Exercise[]>([])
+  // The last loaded page, and if there are more pages after it
+  const [pageNumber, setPageNumber] = useState(0)
+  const [hasMore, setHasMore] = useState(false)
+  const [loadingMore, setLoadingMore] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
   const [view, setView] = useState<View>(LIST)
@@ -65,9 +73,11 @@ export default function ExercisePicker({ open, onPick, onClose }: ExercisePicker
     const controller = new AbortController()
     const timer = setTimeout(() => {
       setLoading(true)
-      fetchExercises(0, 30, controller.signal, query, { primary, secondary })
+      fetchExercises(0, PAGE_SIZE, controller.signal, query, { primary, secondary, source: source || undefined })
         .then((page) => {
           setResults(page.content)
+          setPageNumber(0)
+          setHasMore(page.page.totalPages > 1)
           setError(null)
         })
         .catch(() => {
@@ -81,7 +91,23 @@ export default function ExercisePicker({ open, onPick, onClose }: ExercisePicker
       clearTimeout(timer)
       controller.abort()
     }
-  }, [open, query, primary, secondary, reload])
+  }, [open, query, primary, secondary, source, reload])
+
+  async function loadMore() {
+    const next = pageNumber + 1
+    setLoadingMore(true)
+    try {
+      const page = await fetchExercises(next, PAGE_SIZE, undefined, query, { primary, secondary, source: source || undefined })
+      // Skip a row that is already in the list, if the data changed between the two pages
+      setResults((current) => [...current, ...page.content.filter((e) => !current.some((c) => c.id === e.id))])
+      setPageNumber(next)
+      setHasMore(next + 1 < page.page.totalPages)
+    } catch {
+      setError('Could not load more exercises. Try again.')
+    } finally {
+      setLoadingMore(false)
+    }
+  }
 
   return (
     <dialog
@@ -141,6 +167,14 @@ export default function ExercisePicker({ open, onPick, onClose }: ExercisePicker
       </div>
       {muscles.length > 0 && (
         <div className="picker-filters">
+          <label>
+            <span>Show</span>
+            <select value={source} onChange={(e) => setSource(e.target.value as ExerciseSource | '')}>
+              <option value="">All exercises</option>
+              <option value="CUSTOM">My custom</option>
+              <option value="CATALOG">Catalog</option>
+            </select>
+          </label>
           <label>
             <span>Primary muscle</span>
             <select value={primary} onChange={(e) => setPrimary(e.target.value)}>
@@ -218,6 +252,13 @@ export default function ExercisePicker({ open, onPick, onClose }: ExercisePicker
                 Create “{query.trim()}”
               </button>
             )}
+          </li>
+        )}
+        {hasMore && !loading && (
+          <li className="picker-more">
+            <button type="button" className="button button--ghost" disabled={loadingMore} onClick={loadMore}>
+              {loadingMore ? 'Loading…' : 'Show more'}
+            </button>
           </li>
         )}
       </ul>
