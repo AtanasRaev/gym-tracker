@@ -1,5 +1,6 @@
 package com.gymtracker.backend.web
 
+import com.gymtracker.backend.database.model.enums.ExerciseEquipment
 import com.gymtracker.backend.service.ExerciseService
 import com.gymtracker.backend.service.ExerciseSource
 import com.gymtracker.backend.web.dto.exercise.ExerciseRequestDto
@@ -33,7 +34,8 @@ class ExerciseController(
      * Pageable list: `?page=0&size=20&sort=name,asc`. Add `q=press` to find exercises by name,
      * `primaryMuscle=chest` to keep only the exercises with that primary muscle, and
      * `secondaryMuscle=triceps` to keep only the exercises with that secondary muscle, and
-     * `source=CUSTOM` or `source=CATALOG` to keep only the custom exercises or only the catalog.
+     * `source=CUSTOM` or `source=CATALOG` to keep only the custom exercises or only the catalog, and
+     * `equipment=BARBELL` to keep only the exercises with that equipment.
      * A logged-in user also gets their custom exercises.
      */
     @GetMapping
@@ -43,9 +45,24 @@ class ExerciseController(
         @RequestParam(required = false) @Size(max = 100) q: String?,
         @RequestParam(required = false) @Size(max = 100) primaryMuscle: String?,
         @RequestParam(required = false) @Size(max = 100) secondaryMuscle: String?,
-        @RequestParam(required = false) source: ExerciseSource?
+        @RequestParam(required = false) source: ExerciseSource?,
+        @RequestParam(required = false) equipment: ExerciseEquipment?
     ): PagedModel<ExerciseResponseDto> =
-        PagedModel(exerciseService.findAll(pageable, principal?.name, q, primaryMuscle, secondaryMuscle, source))
+        PagedModel(exerciseService.findAll(pageable, principal?.name, q, primaryMuscle, secondaryMuscle, source, equipment))
+
+    /**
+     * The equipment values that the equipment filter can give results for. It uses the same
+     * `q`, `primaryMuscle`, `secondaryMuscle` and `source` filters as the list.
+     */
+    @GetMapping("/equipment")
+    fun findEquipment(
+        principal: Principal?,
+        @RequestParam(required = false) @Size(max = 100) q: String?,
+        @RequestParam(required = false) @Size(max = 100) primaryMuscle: String?,
+        @RequestParam(required = false) @Size(max = 100) secondaryMuscle: String?,
+        @RequestParam(required = false) source: ExerciseSource?
+    ): List<ExerciseEquipment> =
+        exerciseService.findEquipment(principal?.name, q, primaryMuscle, secondaryMuscle, source)
 
     /** The muscle names that the muscle filters accept, A to Z. */
     @GetMapping("/muscles")

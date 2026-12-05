@@ -2,6 +2,7 @@ package com.gymtracker.backend.service.impl
 
 import com.gymtracker.backend.database.model.Exercise
 import com.gymtracker.backend.database.model.MuscleGroup
+import com.gymtracker.backend.database.model.enums.ExerciseEquipment
 import com.gymtracker.backend.database.repository.ExerciseRepository
 import com.gymtracker.backend.database.repository.MuscleGroupRepository
 import com.gymtracker.backend.database.repository.UserEntityRepository
@@ -33,19 +34,40 @@ class ExerciseServiceImpl(
         query: String?,
         primaryMuscle: String?,
         secondaryMuscle: String?,
-        source: ExerciseSource?
+        source: ExerciseSource?,
+        equipment: ExerciseEquipment?
     ): Page<ExerciseResponseDto> {
         // A session for a deleted user only sees the catalog
         val userId = email?.let { userRepository.findByEmailIgnoreCase(normalizeEmail(it))?.id }
-        val namePattern = query?.trim().orEmpty().lowercase()
-            .replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
         return exerciseRepository
             .search(
-                userId, namePattern, primaryMuscle?.trim().orEmpty(), secondaryMuscle?.trim().orEmpty(),
-                source?.name.orEmpty(), pageable
+                userId, namePattern(query), primaryMuscle?.trim().orEmpty(), secondaryMuscle?.trim().orEmpty(),
+                source?.name.orEmpty(), equipment, pageable
             )
             .map { it.toDto() }
     }
+
+    @Transactional(readOnly = true)
+    override fun findEquipment(
+        email: String?,
+        query: String?,
+        primaryMuscle: String?,
+        secondaryMuscle: String?,
+        source: ExerciseSource?
+    ): List<ExerciseEquipment> {
+        val userId = email?.let { userRepository.findByEmailIgnoreCase(normalizeEmail(it))?.id }
+        return exerciseRepository
+            .findEquipment(
+                userId, namePattern(query), primaryMuscle?.trim().orEmpty(), secondaryMuscle?.trim().orEmpty(),
+                source?.name.orEmpty()
+            )
+            .sorted()
+    }
+
+    /** The lowercase name filter for a LIKE, with `\`, `%` and `_` escaped. Empty for no filter. */
+    private fun namePattern(query: String?): String =
+        query?.trim().orEmpty().lowercase()
+            .replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
     @Transactional(readOnly = true)
     override fun findMuscles(): List<String> = muscleGroupRepository.findUsedMuscleNames()

@@ -44,17 +44,7 @@ class WorkoutSessionServiceImpl(
     @Transactional(readOnly = true)
     override fun findAll(email: String): List<SessionSummaryDto> {
         val user = userRepository.requireByEmail(email)
-        return sessionRepository.findAllByUserIdOrderByStartedAtDesc(user.id).map { s ->
-            SessionSummaryDto(
-                id = s.id!!,
-                name = s.name,
-                programWorkoutId = s.programWorkout?.id,
-                startedAt = s.startedAt,
-                finishedAt = s.finishedAt,
-                exerciseCount = s.exercises.size,
-                completedSetCount = s.exercises.sumOf { e -> e.sets.count { it.completedAt != null } }
-            )
-        }
+        return sessionRepository.findAllByUserIdOrderByStartedAtDesc(user.id).map { it.toSummaryDto() }
     }
 
     @Transactional(readOnly = true)

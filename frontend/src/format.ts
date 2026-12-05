@@ -15,6 +15,18 @@ export function formatDateTime(iso: string): string {
   return dateTimeFormat.format(new Date(iso))
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000
+
+/** "Today", "Yesterday", "3 days ago", or the date for more than a week ago. */
+export function formatDaysAgo(iso: string, now: Date = new Date()): string {
+  const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
+  const days = Math.round((startOfDay(now) - startOfDay(new Date(iso))) / DAY_MS)
+  if (days <= 0) return 'Today'
+  if (days === 1) return 'Yesterday'
+  if (days < 7) return `${days} days ago`
+  return formatDate(iso)
+}
+
 /** "5 × 97.5 kg". */
 export function formatSet(reps: number, kg: number): string {
   return `${reps} × ${kg} kg`

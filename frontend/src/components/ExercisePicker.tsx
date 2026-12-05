@@ -2,13 +2,16 @@ import { useEffect, useRef, useState } from 'react'
 import { ApiError } from '../api/auth'
 import {
   deleteExercise,
+  fetchEquipment,
   fetchExercises,
   fetchMuscles,
+  cardImageUrl,
   formatEnum,
   thumbnailUrl,
   type Exercise,
   type ExerciseSource,
 } from '../api/exercises'
+import SkeletonImage from './SkeletonImage'
 import ExerciseForm from './ExerciseForm'
 
 interface ExercisePickerProps {
@@ -26,7 +29,7 @@ type View =
 const LIST: View = { kind: 'list' }
 
 /**
- * A dialog to find an exercise in the catalog by name, primary muscle and secondary muscle.
+ * A dialog to find an exercise in the catalog by name, primary muscle, secondary muscle and equipment.
  * The + button adds an exercise. A click on the row shows all the details of the exercise.
  * The user can also create, edit and delete their own custom exercises here.
  */
@@ -38,6 +41,9 @@ export default function ExercisePicker({ open, onPick, onClose }: ExercisePicker
   const [primary, setPrimary] = useState('')
   const [secondary, setSecondary] = useState('')
   const [source, setSource] = useState<ExerciseSource | ''>('')
+  const [equipment, setEquipment] = useState('')
+  // The equipment of the exercises that the search and the other filters leave
+  const [equipmentOptions, setEquipmentOptions] = useState<string[]>([])
   const [muscles, setMuscles] = useState<string[]>([])
   const [results, setResults] = useState<Exercise[]>([])
   // The last loaded page, and if there are more pages after it
@@ -45,10 +51,15 @@ export default function ExercisePicker({ open, onPick, onClose }: ExercisePicker
   const [hasMore, setHasMore] = useState(false)
   const [loadingMore, setLoadingMore] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [loading, setLoading] = useState(false)
+  // The search that the list shows. While it is not the current search, the list loads.
+  const [shownSearch, setShownSearch] = useState<string | null>(null)
   const [view, setView] = useState<View>(LIST)
+  const [filtersOpen, setFiltersOpen] = useState(false)
+  const activeFilters = [source, primary, secondary, equipment].filter(Boolean).length
   // Changes after a create, edit or delete, so that the list loads again
   const [reload, setReload] = useState(0)
+  const search = JSON.stringify([query, primary, secondary, source, equipment, reload])
+  const loading = shownSearch !== search
 
   useEffect(() => {
     const dialog = dialogRef.current
@@ -71,9 +82,13 @@ export default function ExercisePicker({ open, onPick, onClose }: ExercisePicker
   useEffect(() => {
     if (!open) return
     const controller = new AbortController()
+    const filters = { primary, secondary, source: source || undefined }
     const timer = setTimeout(() => {
-      setLoading(true)
-      fetchExercises(0, PAGE_SIZE, controller.signal, query, { primary, secondary, source: source || undefined })
+      // Without the options, the equipment filter keeps its last options
+      fetchEquipment(controller.signal, query, filters)
+        .then(setEquipmentOptions)
+        .catch(() => {})
+      fetchExercises(0, PAGE_SIZE, controller.signal, query, { ...filters, equipment: equipment || undefined })
         .then((page) => {
           setResults(page.content)
           setPageNumber(0)
@@ -84,20 +99,36 @@ export default function ExercisePicker({ open, onPick, onClose }: ExercisePicker
           if (!controller.signal.aborted) setError('Could not load exercises. Try again.')
         })
         .finally(() => {
-          if (!controller.signal.aborted) setLoading(false)
+          if (!controller.signal.aborted) setShownSearch(search)
         })
     }, 250)
     return () => {
       clearTimeout(timer)
       controller.abort()
     }
-  }, [open, query, primary, secondary, source, reload])
+  }, [open, query, primary, secondary, source, equipment, search])
+
+  /** Adds the exercise, and clears the search and the filters for the next exercise. */
+  function pick(exercise: Exercise) {
+    setQuery('')
+    setPrimary('')
+    setSecondary('')
+    setSource('')
+    setEquipment('')
+    setFiltersOpen(false)
+    onPick(exercise)
+  }
 
   async function loadMore() {
     const next = pageNumber + 1
     setLoadingMore(true)
     try {
-      const page = await fetchExercises(next, PAGE_SIZE, undefined, query, { primary, secondary, source: source || undefined })
+      const page = await fetchExercises(next, PAGE_SIZE, undefined, query, {
+        primary,
+        secondary,
+        source: source || undefined,
+        equipment: equipment || undefined,
+      })
       // Skip a row that is already in the list, if the data changed between the two pages
       setResults((current) => [...current, ...page.content.filter((e) => !current.some((c) => c.id === e.id))])
       setPageNumber(next)
@@ -130,7 +161,7 @@ export default function ExercisePicker({ open, onPick, onClose }: ExercisePicker
         <ExerciseDetails
           exercise={view.exercise}
           onBack={() => setView(LIST)}
-          onAdd={() => onPick(view.exercise)}
+          onAdd={() => pick(view.exercise)}
           onEdit={() => setView({ kind: 'form', exercise: view.exercise, back: view })}
           onDeleted={() => {
             setReload((n) => n + 1)
@@ -165,14 +196,47 @@ export default function ExercisePicker({ open, onPick, onClose }: ExercisePicker
           Close
         </button>
       </div>
-      {muscles.length > 0 && (
-        <div className="picker-filters">
+      <div className="picker-toolbar">
+        <button
+          type="button"
+          className={`button button--ghost${activeFilters > 0 ? ' picker-filter-toggle--active' : ''}`}
+          aria-expanded={filtersOpen}
+          aria-controls="picker-filters"
+          disabled={muscles.length === 0}
+          onClick={() => setFiltersOpen((v) => !v)}
+        >
+          Filters{activeFilters > 0 ? ` (${activeFilters})` : ''}
+        </button>
+        <button
+          type="button"
+          className="button button--ghost"
+          onClick={() => setView({ kind: 'form', exercise: null, back: LIST })}
+        >
+          + Custom exercise
+        </button>
+      </div>
+      {filtersOpen && muscles.length > 0 && (
+        <div className="picker-filters" id="picker-filters">
           <label>
             <span>Show</span>
             <select value={source} onChange={(e) => setSource(e.target.value as ExerciseSource | '')}>
               <option value="">All exercises</option>
               <option value="CUSTOM">My custom</option>
               <option value="CATALOG">Catalog</option>
+            </select>
+          </label>
+          <label>
+            <span>Equipment</span>
+            <select value={equipment} onChange={(e) => setEquipment(e.target.value)}>
+              <option value="">Any</option>
+              {/* The chosen value stays in the list, also when the other filters remove it */}
+              {(equipment && !equipmentOptions.includes(equipment) ? [equipment, ...equipmentOptions] : equipmentOptions).map(
+                (value) => (
+                  <option key={value} value={value}>
+                    {formatEnum(value)}
+                  </option>
+                ),
+              )}
             </select>
           </label>
           <label>
@@ -199,30 +263,28 @@ export default function ExercisePicker({ open, onPick, onClose }: ExercisePicker
           </label>
         </div>
       )}
-      <div className="picker-create">
-        <button
-          type="button"
-          className="button button--ghost"
-          onClick={() => setView({ kind: 'form', exercise: null, back: LIST })}
-        >
-          + Create custom exercise
-        </button>
-      </div>
       {error && <p className="error">{error}</p>}
-      <ul className={`picker-list${loading ? ' picker-list--loading' : ''}`}>
-        {results.map((exercise) => (
-          <li key={exercise.id} className="picker-row">
+      <ul className="picker-list" aria-busy={loading || loadingMore}>
+        {loading && <SkeletonCards count={6} />}
+        {!loading && results.map((exercise) => (
+          <li key={exercise.id} className="picker-card">
             <button type="button" className="picker-open" onClick={() => setView({ kind: 'details', exercise })}>
               {exercise.imageUrls[0] ? (
-                <img className="picker-thumb" src={thumbnailUrl(exercise.imageUrls[0])} alt="" loading="lazy" />
+                <SkeletonImage
+                  className="picker-image"
+                  src={cardImageUrl(exercise.imageUrls[0])}
+                  alt=""
+                  loading="lazy"
+                />
               ) : (
-                <span className="picker-thumb picker-thumb--empty" aria-hidden="true" />
+                <span className="picker-image picker-image--empty" aria-hidden="true">
+                  {exercise.name.charAt(0)}
+                </span>
               )}
               <span className="picker-text">
-                <span>{exercise.name}</span>
+                <span className="picker-name">{exercise.name}</span>
                 <span className="picker-meta">
                   {exercise.custom && <span className="tag tag--custom">Custom</span>}
-                  {exercise.category && <span className="tag">{formatEnum(exercise.category)}</span>}
                   {exercise.primaryMuscles.length > 0 && (
                     <span className="picker-muscles">{exercise.primaryMuscles.join(', ')}</span>
                   )}
@@ -234,7 +296,7 @@ export default function ExercisePicker({ open, onPick, onClose }: ExercisePicker
               className="picker-add"
               aria-label={`Add ${exercise.name}`}
               title="Add"
-              onClick={() => onPick(exercise)}
+              onClick={() => pick(exercise)}
             >
               +
             </button>
@@ -254,7 +316,8 @@ export default function ExercisePicker({ open, onPick, onClose }: ExercisePicker
             )}
           </li>
         )}
-        {hasMore && !loading && (
+        {loadingMore && <SkeletonCards count={4} />}
+        {hasMore && !loading && !loadingMore && (
           <li className="picker-more">
             <button type="button" className="button button--ghost" disabled={loadingMore} onClick={loadMore}>
               {loadingMore ? 'Loading…' : 'Show more'}
@@ -265,6 +328,19 @@ export default function ExercisePicker({ open, onPick, onClose }: ExercisePicker
       </div>
     </dialog>
   )
+}
+
+/** Grey cards in the shape of exercise cards, shown while the list loads. */
+function SkeletonCards({ count }: { count: number }) {
+  return Array.from({ length: count }, (_, i) => (
+    <li key={`skeleton-${i}`} className="picker-card picker-card--skeleton" aria-hidden="true">
+      <span className="picker-image skeleton" />
+      <span className="picker-text">
+        <span className="skeleton skeleton-line" />
+        <span className="skeleton skeleton-line skeleton-line--short" />
+      </span>
+    </li>
+  ))
 }
 
 interface ExerciseDetailsProps {
@@ -334,7 +410,7 @@ function ExerciseDetails({ exercise, onBack, onAdd, onEdit, onDeleted }: Exercis
         {exercise.imageUrls.length > 0 ? (
           <div className="details-images">
             {exercise.imageUrls.map((url, i) => (
-              <img
+              <SkeletonImage
                 key={url}
                 src={thumbnailUrl(url, 480, false)}
                 alt={`${exercise.name}, image ${i + 1} of ${exercise.imageUrls.length}`}

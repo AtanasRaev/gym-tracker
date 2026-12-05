@@ -3,6 +3,7 @@ import AuthProvider from './auth/AuthProvider'
 import Layout from './components/Layout'
 import RequireAuth from './components/RequireAuth'
 import ExercisesPage from './pages/ExercisesPage'
+import StartPage from './pages/StartPage'
 import ProgramEditorPage from './pages/ProgramEditorPage'
 import ProgramsPage from './pages/ProgramsPage'
 import SessionPage from './pages/SessionPage'
@@ -16,7 +17,8 @@ export default function App() {
       <BrowserRouter>
         <Routes>
           <Route element={<Layout />}>
-            <Route index element={<ExercisesPage />} />
+            <Route index element={<StartPage />} />
+            <Route path="exercises" element={<ExercisesPage />} />
             <Route path="sign-in" element={<SignInPage />} />
             <Route path="sign-up" element={<SignUpPage />} />
             <Route element={<RequireAuth />}>

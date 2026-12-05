@@ -2,6 +2,8 @@ package com.gymtracker.backend.web
 
 import com.gymtracker.backend.database.model.Exercise
 import com.gymtracker.backend.database.model.UserEntity
+import com.gymtracker.backend.database.model.UserExerciseSetting
+import com.gymtracker.backend.database.model.enums.SettingUnit
 import jakarta.persistence.EntityManager
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -21,6 +23,7 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPat
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import org.springframework.transaction.annotation.Transactional
 import tools.jackson.databind.json.JsonMapper
+import java.math.BigDecimal
 import java.util.UUID
 
 /** Runs against the PostgreSQL database in DB_URL. Each test is rolled back. */
@@ -175,6 +178,56 @@ class TrainingProgramApiTest {
 
         send(delete("/api/programs/$programId"), alice).andExpect(status().isNoContent)
         send(get("/api/programs/$programId"), alice).andExpect(status().isNotFound)
+    }
+
+    @Test
+    fun `saves sets without reps, so that a program plans only the number of sets`() {
+        val created = send(
+            post("/api/programs"), alice,
+            mapOf("name" to "PPL", "workouts" to listOf(mapOf("name" to "Push", "exercises" to listOf(mapOf("exerciseId" to squat, "sets" to listOf(mapOf<String, Any>(), mapOf(), mapOf()))))))
+        )
+            .andExpect(status().isCreated)
+            .andExpect(jsonPath("$.workouts[0].exercises[0].sets.length()").value(3))
+            .andExpect(jsonPath("$.workouts[0].exercises[0].sets[0].targetReps").doesNotExist())
+        val workoutId = readId(created, "/workouts/0/id")
+        em.clear()
+
+        send(post("/api/sessions"), alice, mapOf("programWorkoutId" to workoutId))
+            .andExpect(status().isCreated)
+            .andExpect(jsonPath("$.exercises[0].sets.length()").value(3))
+            .andExpect(jsonPath("$.exercises[0].sets[0].targetReps").doesNotExist())
+            .andExpect(jsonPath("$.exercises[0].sets[0].reps").doesNotExist())
+    }
+
+    @Test
+    fun `shows the machine settings of the user on each exercise and alternate`() {
+        val squatExercise = em.find(Exercise::class.java, squat)
+        val benchExercise = em.find(Exercise::class.java, bench)
+        em.persist(UserExerciseSetting(user = alice, exercise = squatExercise, name = "Seat", value = BigDecimal("5"), unit = SettingUnit.POSITION, position = 0))
+        em.persist(UserExerciseSetting(user = alice, exercise = benchExercise, name = "Backrest", value = BigDecimal("30"), unit = SettingUnit.DEGREES, position = 0))
+        // Another user's setting does not show
+        em.persist(UserExerciseSetting(user = bob, exercise = squatExercise, name = "Pad", value = BigDecimal("2"), unit = SettingUnit.POSITION, position = 0))
+        em.flush()
+
+        val slot = mapOf(
+            "exerciseId" to squat, "sets" to listOf(mapOf<String, Any>()),
+            "alternates" to listOf(mapOf("exerciseId" to bench, "sets" to listOf(mapOf<String, Any>())))
+        )
+        val programId = readId(
+            send(post("/api/programs"), alice, mapOf("name" to "P", "workouts" to listOf(mapOf("name" to "A", "exercises" to listOf(slot)))))
+                .andExpect(status().isCreated)
+                .andExpect(jsonPath("$.workouts[0].exercises[0].settings.length()").value(1)),
+            "/id"
+        )
+        em.clear()
+
+        send(get("/api/programs/$programId"), alice)
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.workouts[0].exercises[0].settings.length()").value(1))
+            .andExpect(jsonPath("$.workouts[0].exercises[0].settings[0].name").value("Seat"))
+            .andExpect(jsonPath("$.workouts[0].exercises[0].settings[0].value").value(5))
+            .andExpect(jsonPath("$.workouts[0].exercises[0].alternates[0].settings[0].name").value("Backrest"))
+            .andExpect(jsonPath("$.workouts[0].exercises[0].alternates[0].settings[0].unit").value("DEGREES"))
     }
 
     @Test

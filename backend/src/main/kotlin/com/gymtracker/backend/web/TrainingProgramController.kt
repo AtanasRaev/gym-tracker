@@ -47,4 +47,14 @@ class TrainingProgramController(
     @ResponseStatus(HttpStatus.NO_CONTENT)
     fun delete(authentication: Authentication, @PathVariable id: Long) =
         programService.delete(authentication.name, id)
+
+    /** Makes the program the active program. The program that was active before is no longer active. */
+    @PutMapping("/{id}/active")
+    fun activate(authentication: Authentication, @PathVariable id: Long): ProgramResponseDto =
+        programService.activate(authentication.name, id)
+
+    /** The program is no longer active. */
+    @DeleteMapping("/{id}/active")
+    fun deactivate(authentication: Authentication, @PathVariable id: Long): ProgramResponseDto =
+        programService.deactivate(authentication.name, id)
 }

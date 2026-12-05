@@ -1,5 +1,6 @@
 package com.gymtracker.backend.web.dto.program
 
+import com.gymtracker.backend.web.dto.setting.ExerciseSettingResponseDto
 import java.math.BigDecimal
 import java.time.Instant
 
@@ -9,6 +10,7 @@ data class ProgramSummaryDto(
     val name: String,
     val description: String?,
     val archived: Boolean,
+    val active: Boolean,
     val workoutCount: Int,
     val createdAt: Instant,
     val updatedAt: Instant
@@ -19,6 +21,7 @@ data class ProgramResponseDto(
     val name: String,
     val description: String?,
     val archived: Boolean,
+    val active: Boolean,
     val createdAt: Instant,
     val updatedAt: Instant,
     val workouts: List<ProgramWorkoutResponseDto>
@@ -40,12 +43,14 @@ data class ProgramExerciseResponseDto(
     val notes: String?,
     val sets: List<ProgramSetResponseDto>,
     /** Variants B and C of this slot, in rotation order. */
-    val alternates: List<ProgramExerciseResponseDto> = emptyList()
+    val alternates: List<ProgramExerciseResponseDto> = emptyList(),
+    /** The machine settings of the user for this exercise. The same in every program and session. */
+    val settings: List<ExerciseSettingResponseDto> = emptyList()
 )
 
 data class ProgramSetResponseDto(
     val id: Long,
     val position: Int,
-    val targetReps: Int,
+    val targetReps: Int?,
     val targetKg: BigDecimal?
 )
