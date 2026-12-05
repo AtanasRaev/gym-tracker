@@ -237,6 +237,20 @@ class WorkoutSessionApiTest {
         em.flush()
         em.clear()
 
+        send(post("/api/sessions"), alice, mapOf(
+            "programWorkoutId" to legsA.id,
+            "variantSelections" to mapOf(slot.id!! to alternate.id!!)
+        ))
+            .andExpect(status().isCreated)
+            .andExpect(jsonPath("$.exercises[0].exerciseName").value("Bench Press"))
+            .andExpect(jsonPath("$.exercises[0].variant").value(1))
+            .andExpect(jsonPath("$.exercises[0].sets[0].targetReps").value(10))
+
+        send(post("/api/sessions"), alice, mapOf(
+            "programWorkoutId" to legsA.id,
+            "variantSelections" to mapOf(slot.id!! to -1L)
+        )).andExpect(status().isBadRequest)
+
         // No earlier session of Legs A: variant A
         val first = send(post("/api/sessions"), alice, mapOf("programWorkoutId" to legsA.id))
             .andExpect(status().isCreated)
