@@ -27,14 +27,20 @@ export default function Layout() {
             Gym Tracker
           </Link>
           <nav className="site-nav">
-            <NavLink to="/" end>
-              Exercises
-            </NavLink>
-            {user && (
+            {user ? (
               <>
+                <NavLink to="/" end>
+                  Home
+                </NavLink>
                 <NavLink to="/programs">Programs</NavLink>
                 <NavLink to="/sessions">History</NavLink>
+                <NavLink to="/exercises">Exercises</NavLink>
               </>
+            ) : (
+              // A visitor sees the exercise catalog on the start page
+              <NavLink to="/" end>
+                Exercises
+              </NavLink>
             )}
           </nav>
           {/* Show nothing until /auth/me answers, so the header does not flicker */}

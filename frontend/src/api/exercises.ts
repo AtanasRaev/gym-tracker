@@ -67,27 +67,55 @@ export interface Page<T> {
 /** CUSTOM keeps only the user's custom exercises. CATALOG keeps only the catalog. */
 export type ExerciseSource = 'CUSTOM' | 'CATALOG'
 
+export interface ExerciseFilters {
+  primary?: string
+  secondary?: string
+  source?: ExerciseSource
+  /** An ExerciseEquipment value, for example "BARBELL". */
+  equipment?: string
+}
+
+function setFilterParams(params: URLSearchParams, query?: string, filters?: ExerciseFilters) {
+  if (query?.trim()) params.set('q', query.trim())
+  if (filters?.primary) params.set('primaryMuscle', filters.primary)
+  if (filters?.secondary) params.set('secondaryMuscle', filters.secondary)
+  if (filters?.source) params.set('source', filters.source)
+}
+
 /**
  * One page of exercises: the user's custom exercises first, then the catalog.
  * With `query`, only the exercises whose name contains it. With `filters.primary` or
  * `filters.secondary`, only the exercises that have that muscle in that role.
  * With `filters.source`, only the custom exercises or only the catalog.
+ * With `filters.equipment`, only the exercises with that equipment.
  */
 export async function fetchExercises(
   page: number,
   size: number,
   signal?: AbortSignal,
   query?: string,
-  filters?: { primary?: string; secondary?: string; source?: ExerciseSource },
+  filters?: ExerciseFilters,
 ): Promise<Page<Exercise>> {
   const params = new URLSearchParams({ page: String(page), size: String(size), sort: 'name,asc' })
-  if (query?.trim()) params.set('q', query.trim())
-  if (filters?.primary) params.set('primaryMuscle', filters.primary)
-  if (filters?.secondary) params.set('secondaryMuscle', filters.secondary)
-  if (filters?.source) params.set('source', filters.source)
+  setFilterParams(params, query, filters)
+  if (filters?.equipment) params.set('equipment', filters.equipment)
   const response = await fetch(`/api/exercises?${params}`, { signal, credentials: 'include' })
   if (!response.ok) {
     throw new Error(`Failed to load exercises (HTTP ${response.status})`)
+  }
+  return response.json()
+}
+
+/**
+ * The equipment of the exercises that match the search and the other filters.
+ * The equipment filter itself does not change the result.
+ */
+export async function fetchEquipment(signal?: AbortSignal, query?: string, filters?: ExerciseFilters): Promise<string[]> {
+  const params = new URLSearchParams()
+  setFilterParams(params, query, filters)
+  const response = await fetch(`/api/exercises/equipment?${params}`, { signal, credentials: 'include' })
+  if (!response.ok) {
+    throw new Error(`Failed to load equipment (HTTP ${response.status})`)
   }
   return response.json()
 }
@@ -103,6 +131,7 @@ export async function fetchMuscles(signal?: AbortSignal): Promise<string[]> {
 
 /** "OLYMPIC_WEIGHTLIFTING" -> "Olympic weightlifting" */
 export function formatEnum(value: string): string {
+  if (value === 'E_Z_CURL_BAR') return 'EZ curl bar'
   const text = value.replaceAll('_', ' ').toLowerCase()
   return text.charAt(0).toUpperCase() + text.slice(1)
 }
@@ -114,6 +143,13 @@ export function formatEnum(value: string): string {
 export function thumbnailUrl(url: string, size = 112, square = true): string {
   if (!url.startsWith('https://res.cloudinary.com/')) return url
   const transform = square ? `c_fill,w_${size},h_${size}` : `c_limit,w_${size}`
+  return url.replace('/image/upload/', `/image/upload/${transform},q_auto,f_auto/`)
+}
+
+/** A 4:3 crop of a Cloudinary image, `width` pixels wide. Other URLs do not change. */
+export function cardImageUrl(url: string, width = 400): string {
+  if (!url.startsWith('https://res.cloudinary.com/')) return url
+  const transform = `c_fill,w_${width},h_${Math.round((width * 3) / 4)}`
   return url.replace('/image/upload/', `/image/upload/${transform},q_auto,f_auto/`)
 }
 

@@ -71,10 +71,10 @@ data class ProgramExerciseRequestDto(
 data class ProgramSetRequestDto(
     val id: Long? = null,
 
-    @field:NotNull(message = "Enter the reps")
+    /** Optional. A program plans only the number of sets. */
     @field:Min(value = 1, message = "Reps must be at least 1")
     @field:Max(value = 1000, message = "Reps must be at most 1000")
-    val targetReps: Int?,
+    val targetReps: Int? = null,
 
     @field:DecimalMin(value = "0", message = "Weight cannot be negative")
     @field:Digits(integer = 4, fraction = 2, message = "Weight must be at most 9999.99 kg, with 2 decimals")

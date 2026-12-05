@@ -15,4 +15,13 @@ interface TrainingProgramService {
     fun update(email: String, id: Long, request: ProgramRequestDto): ProgramResponseDto
 
     fun delete(email: String, id: Long)
+
+    /**
+     * Makes the program the active program of the user. The program that was active before is
+     * no longer active. An archived program cannot be active (409).
+     */
+    fun activate(email: String, id: Long): ProgramResponseDto
+
+    /** The program is no longer active. Then the user has no active program. */
+    fun deactivate(email: String, id: Long): ProgramResponseDto
 }

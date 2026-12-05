@@ -3,7 +3,7 @@ package com.gymtracker.backend.database.model
 import jakarta.persistence.*
 import java.math.BigDecimal
 
-/** A planned set. targetKg is null when the user does not plan a weight. */
+/** A planned set. targetReps and targetKg are null when the user does not plan them. */
 @Entity
 @Table(name = "program_sets")
 class ProgramSet(
@@ -18,8 +18,8 @@ class ProgramSet(
     @Column(nullable = false)
     var position: Int,
 
-    @Column(name = "target_reps", nullable = false)
-    var targetReps: Int,
+    @Column(name = "target_reps")
+    var targetReps: Int? = null,
 
     @Column(name = "target_kg", precision = 6, scale = 2)
     var targetKg: BigDecimal? = null

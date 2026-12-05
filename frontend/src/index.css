@@ -206,6 +206,41 @@ body {
   max-width: 40vw;
 }
 
+/*
+ * On a phone the header has two rows: the brand and the account on the first row,
+ * and the navigation on the second row, across the full width. One row is too wide.
+ */
+@media (max-width: 640px) {
+  .site-header-inner {
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    padding: 8px 16px 0;
+  }
+
+  .site-account {
+    min-width: 0;
+    gap: 8px;
+  }
+
+  .site-nav {
+    order: 3;
+    width: 100%;
+    gap: 0;
+  }
+
+  .site-nav a {
+    flex: 1;
+    padding: 10px 4px;
+    text-align: center;
+    border-bottom: 2px solid transparent;
+  }
+
+  .site-nav a.active {
+    border-bottom-color: var(--accent);
+    font-weight: 600;
+  }
+}
+
 /* Buttons */
 
 .button {
@@ -372,7 +407,7 @@ body {
   margin: 4px 0;
 }
 
-.empty a {
+.empty a:not(.button) {
   color: var(--accent);
 }
 
@@ -508,6 +543,8 @@ body {
 .panel input,
 .panel textarea,
 .panel select,
+.program-day input,
+.program-day select,
 .field textarea,
 .picker input {
   font: inherit;
@@ -558,13 +595,6 @@ input[aria-invalid='true'] {
   font-size: 0.875rem;
 }
 
-.exercise-block {
-  border-top: 1px solid var(--border);
-  padding-top: 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
 
 .exercise-header {
   display: flex;
@@ -593,18 +623,7 @@ input[aria-invalid='true'] {
   vertical-align: 0.1em;
 }
 
-.alternate-block {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin-left: 4px;
-  padding: 10px 0 2px 12px;
-  border-left: 2px solid var(--border);
-}
 
-.alternate-block .exercise-header {
-  justify-content: space-between;
-}
 
 .alternate-footer {
   display: flex;
@@ -643,6 +662,8 @@ input[aria-invalid='true'] {
   width: 100%;
   font-size: 0.875rem !important;
 }
+
+
 
 .sets-table {
   width: 100%;
@@ -808,15 +829,6 @@ input[aria-invalid='true'] {
 
 /* Exercise picker */
 
-.picker {
-  width: min(560px, calc(100vw - 32px));
-  max-height: min(640px, calc(100vh - 64px));
-  padding: 0;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  background: var(--surface);
-  color: var(--text);
-}
 
 .picker[open] {
   display: flex;
@@ -842,17 +854,6 @@ input[aria-invalid='true'] {
   padding: 0 12px;
 }
 
-.picker-list {
-  list-style: none;
-  margin: 0;
-  padding: 6px;
-  overflow-y: auto;
-  transition: opacity 0.15s;
-}
-
-.picker-list--loading {
-  opacity: 0.5;
-}
 
 .picker-filters {
   display: grid;
@@ -883,21 +884,7 @@ input[aria-invalid='true'] {
   text-transform: capitalize;
 }
 
-.picker-thumb {
-  flex: none;
-  width: 56px;
-  height: 56px;
-  border-radius: 6px;
-  object-fit: cover;
-  background: var(--tag-bg);
-}
 
-.picker-text {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-}
 
 .picker-meta {
   display: flex;
@@ -925,37 +912,8 @@ input[aria-invalid='true'] {
   display: none;
 }
 
-.picker-row {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
 
-.picker-list .picker-add {
-  flex: none;
-  width: 40px;
-  height: 40px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  margin-right: 4px;
-  padding: 0;
-  background: transparent;
-  font-family: inherit;
-  cursor: pointer;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  color: var(--accent);
-  font-size: 1.5rem;
-  line-height: 1;
-}
 
-.picker-list .picker-add:hover,
-.picker-list .picker-add:focus-visible {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: #fff;
-}
 
 .picker-header .button:last-child {
   margin-left: auto;
@@ -982,10 +940,81 @@ input[aria-invalid='true'] {
   gap: 8px;
 }
 
-.details-images img {
+.details-images > img,
+.details-images > .skeleton-image {
   width: 100%;
   border-radius: 8px;
   background: var(--tag-bg);
+}
+
+/*
+ * Skeleton loaders: grey shapes in the place of the content, with a light band
+ * that moves across them until the content loads.
+ */
+.skeleton {
+  background-color: var(--tag-bg);
+  background-image: linear-gradient(
+    90deg,
+    transparent 0,
+    color-mix(in srgb, var(--surface) 60%, transparent) 50%,
+    transparent 100%
+  );
+  background-size: 200% 100%;
+  background-repeat: no-repeat;
+  animation: skeleton-shimmer 1.4s ease-in-out infinite;
+}
+
+@keyframes skeleton-shimmer {
+  from {
+    background-position: 150% 0;
+  }
+  to {
+    background-position: -50% 0;
+  }
+}
+
+.skeleton-line {
+  display: block;
+  height: 0.875rem;
+  width: 90%;
+  border-radius: 4px;
+}
+
+.skeleton-line--short {
+  width: 55%;
+}
+
+/* Until the image loads, the box keeps a 4:3 shape so the layout does not jump */
+.skeleton-image {
+  display: block;
+  overflow: hidden;
+}
+
+.skeleton-image:not(.skeleton-image--loaded) {
+  aspect-ratio: 4 / 3;
+}
+
+.skeleton-image > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity 0.25s ease;
+}
+
+.skeleton-image--loaded > img {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton {
+    animation: none;
+  }
+
+  .skeleton-image > img {
+    transition: none;
+  }
 }
 
 .details-facts {
@@ -1019,32 +1048,8 @@ input[aria-invalid='true'] {
   margin-top: 6px;
 }
 
-.picker-list .picker-open {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 10px;
-  border: none;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--text);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
 
-.picker-list button:hover,
-.picker-list button:focus-visible {
-  background: var(--tag-bg);
-}
 
-.picker-muscles {
-  font-size: 0.8125rem;
-  color: var(--muted);
-  text-transform: capitalize;
-}
 
 .picker-empty {
   padding: 16px;
@@ -1088,24 +1093,10 @@ input[aria-invalid='true'] {
   margin-top: 12px;
 }
 
-.workout-panel {
-  border-left: 4px solid var(--accent);
-}
 
-.day-label {
-  font-size: 0.75rem;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--accent);
-  margin-bottom: -8px;
-}
 
 /* Custom exercises */
 
-.picker-create {
-  padding: 6px 12px 0;
-}
 
 .picker-empty p {
   margin: 0 0 12px;
@@ -1240,13 +1231,765 @@ input[aria-invalid='true'] {
   padding: 8px 0 4px;
 }
 
-/* On a phone, "Show" takes its own row above the two muscle filters */
-@media (max-width: 480px) {
-  .picker-filters {
-    grid-template-columns: 1fr 1fr;
+/*
+ * Exercise picker. Mobile first: on a phone the dialog fills the screen and
+ * shows the exercises as a 2-column grid of image cards. On a wide screen it
+ * is a centered dialog with 3 columns.
+ */
+
+.picker {
+  width: 100vw;
+  max-width: 100vw;
+  height: 100dvh;
+  max-height: 100dvh;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: var(--surface);
+  color: var(--text);
+}
+
+.picker-header {
+  padding: max(10px, env(safe-area-inset-top)) 12px 10px;
+}
+
+.picker-toolbar {
+  display: flex;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.picker-toolbar .button {
+  flex: 1;
+  min-height: 40px;
+}
+
+.picker-filter-toggle--active {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.picker-filters {
+  grid-template-columns: 1fr 1fr;
+}
+
+.picker-filters select {
+  min-height: 40px;
+}
+
+.picker-list {
+  list-style: none;
+  margin: 0;
+  padding: 12px 12px max(16px, env(safe-area-inset-bottom));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: start;
+  gap: 12px;
+}
+
+.picker-empty,
+.picker-more {
+  grid-column: 1 / -1;
+}
+
+.picker-card {
+  position: relative;
+  min-width: 0;
+}
+
+.picker-card--skeleton {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.picker-card--skeleton .picker-text {
+  gap: 8px;
+  padding: 10px 10px 14px;
+}
+
+.picker-list .picker-open {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.picker-list .picker-open:hover,
+.picker-list .picker-open:focus-visible {
+  border-color: var(--accent);
+}
+
+.picker-image {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  background: #fff;
+}
+
+.picker-image--empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--tag-bg);
+  color: var(--accent);
+  font-size: 2.5rem;
+  font-weight: 600;
+}
+
+.picker-text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px 10px;
+  min-width: 0;
+}
+
+.picker-name {
+  font-size: 0.9375rem;
+  font-weight: 500;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.picker-muscles {
+  font-size: 0.8125rem;
+  color: var(--muted);
+  text-transform: capitalize;
+}
+
+/* The add button sits on the top-right corner of the image */
+.picker-list .picker-add {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 44px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+  font-family: inherit;
+  font-size: 1.75rem;
+  line-height: 1;
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgb(0 0 0 / 0.3);
+}
+
+.picker-list .picker-add:active {
+  transform: scale(0.94);
+}
+
+@media (min-width: 640px) {
+  .picker {
+    width: min(720px, calc(100vw - 32px));
+    height: min(800px, calc(100dvh - 64px));
+    margin: auto;
+    border: 1px solid var(--border);
+    border-radius: 12px;
   }
 
-  .picker-filters label:first-child {
-    grid-column: 1 / -1;
+  .picker-header {
+    padding-top: 12px;
   }
+
+  .picker-toolbar .button {
+    flex: none;
+  }
+
+  .picker-filters {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .picker-list {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/*
+ * Program editor. Each workout day is a card with its own color (--day-color),
+ * a number and a summary. Each exercise is a numbered card in the day.
+ */
+
+.program-day {
+  --day-color: var(--accent);
+  /* The day color for text and thin lines. Lighter in dark mode, so that it is easy to read. */
+  --day-ink: var(--day-color);
+  margin-bottom: 16px;
+  border: 1px solid var(--border);
+  border-top: 4px solid var(--day-color);
+  border-radius: 14px;
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.day-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 12px 12px 14px;
+  background: color-mix(in srgb, var(--day-color) 10%, var(--surface));
+}
+
+.program-day:not(.program-day--collapsed) .day-header {
+  border-bottom: 1px solid color-mix(in srgb, var(--day-color) 25%, var(--border));
+}
+
+.day-number {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 999px;
+  background: var(--day-color);
+  color: #fff;
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+
+.day-title {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.program-day .day-name-input {
+  width: 100%;
+  font: inherit;
+  font-size: 1.125rem;
+  font-weight: 700;
+  color: var(--text);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  padding: 4px 6px;
+  margin-left: -7px;
+  min-width: 0;
+}
+
+.program-day .day-name-input:hover,
+.program-day .day-name-input:focus {
+  border-color: var(--border);
+  background: var(--surface);
+}
+
+.program-day .day-name-input[aria-invalid='true'] {
+  border-color: var(--error);
+}
+
+.day-summary {
+  font-size: 0.8125rem;
+  color: var(--muted);
+}
+
+.day-summary-error {
+  color: var(--error);
+}
+
+.day-toggle {
+  width: 44px;
+  height: 44px;
+  background: var(--surface);
+  color: var(--text);
+}
+
+.day-toggle svg {
+  transition: transform 0.2s;
+}
+
+.program-day--collapsed .day-toggle svg {
+  transform: rotate(-90deg);
+}
+
+.day-error {
+  margin: 8px 14px 0;
+}
+
+.day-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px;
+}
+
+.day-empty {
+  margin: 0;
+  padding: 16px;
+  text-align: center;
+  color: var(--muted);
+  border: 1px dashed var(--border);
+  border-radius: 10px;
+}
+
+.program-exercises {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.program-exercises:empty {
+  display: none;
+}
+
+.program-exercise {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--day-color);
+  border-radius: 10px;
+  background: var(--bg);
+}
+
+.program-exercise-header {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.exercise-number {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin-top: 2px;
+  border-radius: 999px;
+  border: 2px solid var(--day-ink);
+  color: var(--day-ink);
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.program-exercise-name {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding-top: 5px;
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.program-exercise .toolbar {
+  margin-left: 0;
+}
+
+.program-exercise .icon-button,
+.program-alternate .icon-button {
+  background: var(--surface);
+}
+
+/* Sets and rest side by side, with labels above */
+.plan-fields {
+  display: flex;
+  align-items: flex-end;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.plan-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.plan-field input {
+  width: 80px;
+  min-height: 40px;
+  text-align: center;
+  background: var(--surface);
+}
+
+.stepper {
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.stepper .icon-button {
+  width: 44px;
+  height: 40px;
+  border: none;
+  border-radius: 0;
+  font-size: 1.25rem;
+  color: var(--text);
+}
+
+.stepper output {
+  min-width: 2.5ch;
+  text-align: center;
+  font-size: 1.0625rem;
+  font-weight: 700;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.program-exercise .notes-input {
+  background: var(--surface);
+}
+
+/* An alternate (B or C) is a card inside the exercise card */
+.program-alternate {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px;
+  border: 1px dashed var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.program-alternate .program-exercise-name {
+  padding-top: 4px;
+  font-size: 0.9375rem;
+}
+
+.program-exercise .variant-tag {
+  background: var(--day-color);
+  color: #fff;
+}
+
+.day-add-exercise {
+  width: 100%;
+  min-height: 48px;
+  border: 2px dashed color-mix(in srgb, var(--day-color) 50%, var(--border));
+  background: color-mix(in srgb, var(--day-color) 6%, transparent);
+  color: var(--day-ink);
+  font-weight: 600;
+}
+
+.day-footer {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-top: 4px;
+}
+
+.day-footer .toolbar {
+  margin-left: 0;
+}
+
+/* Links in a day use the day color */
+.day-link {
+  align-self: flex-start;
+  color: var(--day-ink);
+  font-weight: 500;
+  padding: 4px 0;
+}
+
+.day-remove {
+  color: var(--error);
+}
+
+.day-start {
+  margin-left: auto;
+}
+
+@media (prefers-color-scheme: dark) {
+  .program-day {
+    --day-ink: color-mix(in srgb, var(--day-color) 65%, #fff);
+  }
+
+  .program-exercise {
+    background: color-mix(in srgb, var(--surface) 60%, var(--bg));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .day-toggle svg {
+    transition: none;
+  }
+}
+
+/* On a phone, less padding around the exercises gives the names more width */
+@media (max-width: 480px) {
+  .day-header {
+    padding: 10px 10px 10px 12px;
+  }
+
+  .day-body {
+    padding: 10px 8px;
+  }
+
+  .program-exercise {
+    padding: 10px;
+  }
+
+  .program-exercise-header {
+    gap: 8px;
+  }
+}
+
+/*
+ * Home page. The "next up" card has the color of its day, the same color as in
+ * the program editor. The other days are rows with a start button.
+ */
+
+.home .page-header h1 {
+  overflow-wrap: anywhere;
+}
+
+.next-card {
+  --day-color: var(--accent);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-bottom: 20px;
+  padding: 16px;
+  border: 1px solid color-mix(in srgb, var(--day-color) 35%, var(--border));
+  border-top: 5px solid var(--day-color);
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--day-color) 8%, var(--surface));
+}
+
+.next-label {
+  margin: 0;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.next-label a {
+  color: inherit;
+}
+
+.next-day {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.next-day .day-number {
+  width: 56px;
+  height: 56px;
+  font-size: 1.5rem;
+}
+
+.next-day-text {
+  min-width: 0;
+}
+
+.next-day-text h2 {
+  margin: 0 0 2px;
+  font-size: 1.625rem;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.next-day-text p {
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+.next-start {
+  width: 100%;
+  min-height: 52px;
+  border: none;
+  background: var(--day-color);
+  color: #fff;
+  font-size: 1.0625rem;
+  font-weight: 600;
+}
+
+.next-start:active:not(:disabled) {
+  transform: scale(0.99);
+}
+
+.home-section {
+  margin-bottom: 24px;
+}
+
+.home-section > .muted {
+  margin: 0 0 10px;
+  font-size: 0.875rem;
+}
+
+.home-heading {
+  margin: 0 0 10px;
+  font-size: 1.0625rem;
+}
+
+.home-heading-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.home-heading-row a {
+  color: var(--accent);
+  font-size: 0.9375rem;
+}
+
+.day-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.day-row {
+  --day-color: var(--accent);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--day-color);
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.day-number--small {
+  width: 32px;
+  height: 32px;
+  font-size: 0.9375rem;
+}
+
+.day-row-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.day-row-text strong {
+  overflow-wrap: anywhere;
+}
+
+.day-row-text .muted {
+  font-size: 0.8125rem;
+}
+
+.day-row-start {
+  flex: none;
+  min-height: 40px;
+}
+
+.in-progress-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+  padding: 14px 16px;
+  border: 2px solid var(--accent);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--accent) 8%, var(--surface));
+}
+
+.in-progress-card h2 {
+  margin: 2px 0;
+  font-size: 1.125rem;
+}
+
+.in-progress-card p {
+  margin: 0;
+  font-size: 0.8125rem;
+}
+
+.in-progress-card .button {
+  flex: none;
+  min-height: 44px;
+}
+
+.home-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 24px;
+}
+
+.home-skeleton-title {
+  width: 40%;
+  height: 1.75rem;
+  margin: 8px 0 24px;
+}
+
+.next-card--skeleton {
+  border-color: var(--border);
+  background: var(--surface);
+}
+
+.home-skeleton-block {
+  display: block;
+  height: 56px;
+  border-radius: 10px;
+}
+
+.home-skeleton-button {
+  display: block;
+  height: 52px;
+  border-radius: 8px;
+}
+
+/* Programs list: one card for each program, with the "Make active" button inside it */
+.program-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-right: 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.program-row:hover {
+  border-color: var(--accent);
+}
+
+.program-row .list-item {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+}
+
+.program-row--active {
+  border: 2px solid var(--accent);
+}
+
+.program-row-action {
+  flex: none;
+  min-height: 40px;
 }

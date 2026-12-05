@@ -26,6 +26,10 @@ class TrainingProgram(
     @Column(nullable = false)
     var archived: Boolean = false,
 
+    /** The program that the overview uses for the next training day. One per user at most. */
+    @Column(nullable = false)
+    var active: Boolean = false,
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     var createdAt: Instant? = null,

@@ -8,6 +8,7 @@ import com.gymtracker.backend.database.model.TrainingProgram
 import com.gymtracker.backend.database.repository.ExerciseRepository
 import com.gymtracker.backend.database.repository.TrainingProgramRepository
 import com.gymtracker.backend.database.repository.UserEntityRepository
+import com.gymtracker.backend.database.repository.UserExerciseSettingRepository
 import com.gymtracker.backend.exception.FieldException
 import com.gymtracker.backend.service.TrainingProgramService
 import com.gymtracker.backend.service.requireByEmail
@@ -20,6 +21,7 @@ import com.gymtracker.backend.web.dto.program.ProgramSetResponseDto
 import com.gymtracker.backend.web.dto.program.ProgramSummaryDto
 import com.gymtracker.backend.web.dto.program.ProgramWorkoutRequestDto
 import com.gymtracker.backend.web.dto.program.ProgramWorkoutResponseDto
+import com.gymtracker.backend.web.dto.setting.ExerciseSettingResponseDto
 import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -31,7 +33,8 @@ import java.util.UUID
 class TrainingProgramServiceImpl(
     private val programRepository: TrainingProgramRepository,
     private val userRepository: UserEntityRepository,
-    private val exerciseRepository: ExerciseRepository
+    private val exerciseRepository: ExerciseRepository,
+    private val settingRepository: UserExerciseSettingRepository
 ) : TrainingProgramService {
 
     @Transactional(readOnly = true)
@@ -49,6 +52,8 @@ class TrainingProgramServiceImpl(
         val user = userRepository.requireByEmail(email)
         val program = TrainingProgram(user = user, name = request.name!!.trim())
         apply(program, request)
+        // The first program, or a new program when no program is active, becomes active
+        program.active = !program.archived && !programRepository.existsByUserIdAndActiveIsTrue(user.id)
         return programRepository.saveAndFlush(program).toResponseDto()
     }
 
@@ -56,6 +61,8 @@ class TrainingProgramServiceImpl(
     override fun update(email: String, id: Long, request: ProgramRequestDto): ProgramResponseDto {
         val program = findOwned(email, id)
         apply(program, request)
+        // An archived program is not active
+        if (program.archived) program.active = false
         // A change to a child row only does not make the program row dirty, so set the time here
         program.updatedAt = Instant.now()
         return programRepository.saveAndFlush(program).toResponseDto()
@@ -65,6 +72,29 @@ class TrainingProgramServiceImpl(
     override fun delete(email: String, id: Long) {
         // The sessions of the program stay. The database sets their program_workout_id to NULL.
         programRepository.delete(findOwned(email, id))
+    }
+
+    @Transactional
+    override fun activate(email: String, id: Long): ProgramResponseDto {
+        val user = userRepository.requireByEmail(email)
+        val program = programRepository.findByIdAndUserId(id, user.id)
+            ?: throw ResponseStatusException(HttpStatus.NOT_FOUND, "Program not found.")
+        if (program.archived) {
+            throw ResponseStatusException(HttpStatus.CONFLICT, "An archived program cannot be active. Restore it first.")
+        }
+        if (program.active) return program.toResponseDto()
+        programRepository.clearActive(user.id)
+        // clearActive clears the persistence context: load the program again
+        val fresh = programRepository.findByIdAndUserId(id, user.id)!!
+        fresh.active = true
+        return programRepository.saveAndFlush(fresh).toResponseDto()
+    }
+
+    @Transactional
+    override fun deactivate(email: String, id: Long): ProgramResponseDto {
+        val program = findOwned(email, id)
+        program.active = false
+        return programRepository.saveAndFlush(program).toResponseDto()
     }
 
     private fun findOwned(email: String, id: Long): TrainingProgram {
@@ -130,7 +160,7 @@ class TrainingProgramServiceImpl(
             idOf = { it.id },
             owner = "program",
             requestIdOf = { it.id },
-            create = { r, i -> ProgramSet(programExercise = programExercise, position = i, targetReps = r.targetReps!!) },
+            create = { r, i -> ProgramSet(programExercise = programExercise, position = i, targetReps = r.targetReps) },
             update = { set, r, i, _ -> applySet(set, r, i) }
         )
         if (programExercise.parent != null) {
@@ -154,7 +184,7 @@ class TrainingProgramServiceImpl(
 
     private fun applySet(set: ProgramSet, request: ProgramSetRequestDto, position: Int) {
         set.position = position
-        set.targetReps = request.targetReps!!
+        set.targetReps = request.targetReps
         set.targetKg = request.targetKg
     }
 
@@ -188,16 +218,32 @@ class TrainingProgramServiceImpl(
         name = name,
         description = description,
         archived = archived,
+        active = active,
         workoutCount = workouts.size,
         createdAt = createdAt!!,
         updatedAt = updatedAt!!
     )
 
-    private fun TrainingProgram.toResponseDto() = ProgramResponseDto(
+    private fun TrainingProgram.toResponseDto(): ProgramResponseDto {
+        // The settings of all exercises and alternates of the program, in one query
+        val exerciseIds = workouts
+            .flatMap { w -> w.exercises.flatMap { e -> listOf(e) + e.alternates } }
+            .map { it.exercise.id!! }
+            .toSet()
+        val settings = if (exerciseIds.isEmpty()) emptyMap() else settingRepository
+            .findAllByUserIdAndExerciseIdInOrderByPosition(user.id, exerciseIds)
+            .groupBy({ it.exercise.id!! }) {
+                ExerciseSettingResponseDto(id = it.id!!, name = it.name, value = it.value, unit = it.unit, position = it.position)
+            }
+        return toResponseDto(settings)
+    }
+
+    private fun TrainingProgram.toResponseDto(settings: Map<Long, List<ExerciseSettingResponseDto>>) = ProgramResponseDto(
         id = id!!,
         name = name,
         description = description,
         archived = archived,
+        active = active,
         createdAt = createdAt!!,
         updatedAt = updatedAt!!,
         workouts = workouts.map { w ->
@@ -205,12 +251,14 @@ class TrainingProgramServiceImpl(
                 id = w.id!!,
                 name = w.name,
                 position = w.position,
-                exercises = w.exercises.map { it.toResponseDto() }
+                exercises = w.exercises.map { it.toResponseDto(settings) }
             )
         }
     )
 
-    private fun ProgramExercise.toResponseDto(): ProgramExerciseResponseDto = ProgramExerciseResponseDto(
+    private fun ProgramExercise.toResponseDto(
+        settings: Map<Long, List<ExerciseSettingResponseDto>>
+    ): ProgramExerciseResponseDto = ProgramExerciseResponseDto(
         id = id!!,
         exerciseId = exercise.id!!,
         exerciseName = exercise.name,
@@ -220,6 +268,7 @@ class TrainingProgramServiceImpl(
         sets = sets.map { s ->
             ProgramSetResponseDto(id = s.id!!, position = s.position, targetReps = s.targetReps, targetKg = s.targetKg)
         },
-        alternates = alternates.map { it.toResponseDto() }
+        alternates = alternates.map { it.toResponseDto(settings) },
+        settings = settings[exercise.id!!].orEmpty()
     )
 }

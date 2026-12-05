@@ -264,7 +264,8 @@ export default function SessionPage() {
     }
     try {
       await finishSession(sessionId)
-      navigate('/sessions')
+      // The home page shows the next day of the program
+      navigate('/')
     } catch (err) {
       setSaveError(err instanceof ApiError ? err.message : 'Could not finish the workout. Try again.')
       setBusy(false)
