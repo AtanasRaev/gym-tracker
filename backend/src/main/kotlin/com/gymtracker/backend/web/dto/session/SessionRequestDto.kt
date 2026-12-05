@@ -18,7 +18,8 @@ data class StartSessionRequestDto(
     val programWorkoutId: Long? = null,
 
     @field:Size(max = 255, message = "Name must be at most 255 characters")
-    val name: String? = null
+    val name: String? = null,
+    val variantSelections: Map<Long, Long> = emptyMap()
 )
 
 /** The full session. PUT matches the items by `id` in the same way as a program. */

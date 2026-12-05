@@ -1993,3 +1993,32 @@ input[aria-invalid='true'] {
   flex: none;
   min-height: 40px;
 }
+
+.day-row--workout {
+  flex-wrap: wrap;
+}
+
+.workout-variants {
+  flex-basis: 100%;
+  min-width: 0;
+}
+
+.workout-variants summary {
+  cursor: pointer;
+}
+
+.workout-variants label {
+  display: grid;
+  gap: 4px;
+  margin-top: 8px;
+}
+
+.workout-variants select {
+  width: 100%;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: inherit;
+  background: var(--surface);
+  font: inherit;
+}

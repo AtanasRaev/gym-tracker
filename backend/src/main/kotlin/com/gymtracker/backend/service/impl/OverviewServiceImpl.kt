@@ -8,6 +8,8 @@ import com.gymtracker.backend.service.OverviewService
 import com.gymtracker.backend.service.requireByEmail
 import com.gymtracker.backend.web.dto.overview.OverviewDto
 import com.gymtracker.backend.web.dto.overview.OverviewProgramDto
+import com.gymtracker.backend.web.dto.overview.OverviewVariantDto
+import com.gymtracker.backend.web.dto.overview.OverviewVariantSlotDto
 import com.gymtracker.backend.web.dto.overview.OverviewWorkoutDto
 import org.springframework.data.domain.PageRequest
 import org.springframework.stereotype.Service
@@ -57,7 +59,13 @@ class OverviewServiceImpl(
                     name = w.name,
                     position = w.position,
                     exerciseCount = w.exercises.size,
-                    lastDoneAt = lastDone[w.id!!]
+                    lastDoneAt = lastDone[w.id!!],
+                    variantSlots = w.exercises.filter { it.alternates.isNotEmpty() }.map { slot ->
+                        OverviewVariantSlotDto(
+                            id = slot.id!!,
+                            variants = slot.variants.map { OverviewVariantDto(it.id!!, it.exercise.name) }
+                        )
+                    }
                 )
             },
             nextWorkoutId = next?.id

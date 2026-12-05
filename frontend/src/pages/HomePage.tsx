@@ -20,6 +20,7 @@ export default function HomePage() {
   const [programs, setPrograms] = useState<ProgramSummary[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [variantSelections, setVariantSelections] = useState<Record<number, Record<number, number>>>({})
   const [reload, setReload] = useState(0)
 
   useEffect(() => {
@@ -41,12 +42,21 @@ export default function HomePage() {
     setBusy(true)
     setError(null)
     try {
-      const session = await startSession({ programWorkoutId: workoutId })
+      const session = await startSession({ programWorkoutId: workoutId, variantSelections: variantSelections[workoutId] })
       navigate(`/sessions/${session.id}`)
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not start the workout. Try again.')
       setBusy(false)
     }
+  }
+
+  function selectVariant(workoutId: number, slotId: number, value: string) {
+    setVariantSelections((current) => {
+      const selections = { ...current[workoutId] }
+      if (value) selections[slotId] = Number(value)
+      else delete selections[slotId]
+      return { ...current, [workoutId]: selections }
+    })
   }
 
   async function activate(programId: number) {
@@ -100,6 +110,8 @@ export default function HomePage() {
               <p className="muted">{next.lastDoneAt ? `Last done: ${formatDaysAgo(next.lastDoneAt)}` : 'Not done yet'}</p>
             </div>
           </div>
+          <VariantPicker workout={next} selections={variantSelections[next.id]} disabled={busy}
+            onSelect={(slotId, value) => selectVariant(next.id, slotId, value)} />
           <button type="button" className="button next-start" disabled={busy} onClick={() => start(next.id)}>
             Start {next.name}
           </button>
@@ -112,7 +124,7 @@ export default function HomePage() {
           <ul className="day-list">
             {program.workouts.map((workout, index) =>
               workout.id === next?.id ? null : (
-                <li key={workout.id} className="day-row" style={{ '--day-color': dayColor(index) } as CSSProperties}>
+                <li key={workout.id} className="day-row day-row--workout" style={{ '--day-color': dayColor(index) } as CSSProperties}>
                   <span className="day-number day-number--small" aria-hidden="true">{index + 1}</span>
                   <div className="day-row-text">
                     <strong>{workout.name}</strong>
@@ -124,6 +136,8 @@ export default function HomePage() {
                     aria-label={`Start ${workout.name}`} onClick={() => start(workout.id)}>
                     Start
                   </button>
+                  <VariantPicker workout={workout} selections={variantSelections[workout.id]} disabled={busy}
+                    onSelect={(slotId, value) => selectVariant(workout.id, slotId, value)} />
                 </li>
               ),
             )}
@@ -211,6 +225,33 @@ export default function HomePage() {
         )}
       </section>
     </main>
+  )
+}
+
+function VariantPicker({ workout, selections, disabled, onSelect }: {
+  workout: OverviewWorkout
+  selections?: Record<number, number>
+  disabled: boolean
+  onSelect: (slotId: number, value: string) => void
+}) {
+  if (!workout.variantSlots?.length) return null
+
+  return (
+    <details className="workout-variants">
+      <summary>Choose exercise variants</summary>
+      {workout.variantSlots.map((slot) => (
+        <label key={slot.id}>
+          {slot.variants[0].exerciseName}
+          <select value={selections?.[slot.id] ?? ''} disabled={disabled}
+            onChange={(event) => onSelect(slot.id, event.target.value)}>
+            <option value="">Automatic rotation</option>
+            {slot.variants.map((variant, index) => (
+              <option key={variant.id} value={variant.id}>{'ABC'[index]} · {variant.exerciseName}</option>
+            ))}
+          </select>
+        </label>
+      ))}
+    </details>
   )
 }
 

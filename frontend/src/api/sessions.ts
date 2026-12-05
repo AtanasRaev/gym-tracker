@@ -72,7 +72,7 @@ export function fetchSession(id: number, signal?: AbortSignal): Promise<Session>
 }
 
 /** Starts a session from a program workout, or an empty session with only a name. */
-export function startSession(start: { programWorkoutId?: number; name?: string }): Promise<Session> {
+export function startSession(start: { programWorkoutId?: number; name?: string; variantSelections?: Record<number, number> }): Promise<Session> {
   return sendJson('POST', '/api/sessions', start)
 }
 

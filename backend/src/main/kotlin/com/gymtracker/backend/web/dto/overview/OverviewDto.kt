@@ -33,5 +33,13 @@ data class OverviewWorkoutDto(
     val position: Int,
     val exerciseCount: Int,
     /** When the user last finished a session of this day, or null. */
-    val lastDoneAt: Instant?
+    val lastDoneAt: Instant?,
+    val variantSlots: List<OverviewVariantSlotDto> = emptyList()
 )
+
+data class OverviewVariantSlotDto(
+    val id: Long,
+    val variants: List<OverviewVariantDto>
+)
+
+data class OverviewVariantDto(val id: Long, val exerciseName: String)

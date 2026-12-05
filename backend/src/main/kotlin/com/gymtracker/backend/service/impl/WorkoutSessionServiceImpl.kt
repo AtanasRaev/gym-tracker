@@ -58,6 +58,14 @@ class WorkoutSessionServiceImpl(
             programWorkoutRepository.findByIdAndProgramUserId(it, user.id)
                 ?: throw FieldException(HttpStatus.BAD_REQUEST, "programWorkoutId", "This workout does not exist.")
         }
+        val slots = workout?.exercises.orEmpty()
+        val slotsById = slots.associateBy { it.id }
+        for ((slotId, variantId) in request.variantSelections) {
+            val variants = slotsById[slotId]?.variants.orEmpty()
+            if (variants.size < 2 || variants.none { it.id == variantId }) {
+                throw FieldException(HttpStatus.BAD_REQUEST, "variantSelections", "An exercise variant is no longer available for this workout.")
+            }
+        }
         val name = request.name?.trim()?.ifEmpty { null } ?: workout?.name ?: "Workout"
         val session = WorkoutSession(user = user, programWorkout = workout, name = name)
 
@@ -67,9 +75,14 @@ class WorkoutSessionServiceImpl(
             ?.let { sessionRepository.findFirstByUserIdAndProgramWorkoutIdAndFinishedAtIsNotNullOrderByStartedAtDesc(user.id, it.id!!) }
             ?.exercises?.map { it.exercise.id!! }?.toSet()
             .orEmpty()
-        workout?.exercises?.forEach { slot ->
+        slots.forEach { slot ->
             val variants = slot.variants
-            val variant = nextVariant(variants.map { it.exercise.id!! }, lastExerciseIds)
+            val selectedId = request.variantSelections[slot.id!!]
+            val variant = if (selectedId == null) {
+                nextVariant(variants.map { it.exercise.id!! }, lastExerciseIds)
+            } else {
+                variants.indexOfFirst { it.id == selectedId }
+            }
             val planned = variants[variant]
             val exercise = SessionExercise(
                 session = session,
