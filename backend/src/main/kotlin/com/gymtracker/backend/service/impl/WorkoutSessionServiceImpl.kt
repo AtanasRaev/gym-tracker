@@ -60,10 +60,10 @@ class WorkoutSessionServiceImpl(
         }
         val slots = workout?.exercises.orEmpty()
         val slotsById = slots.associateBy { it.id }
-        for ((slotId, variantId) in request.variantSelections) {
+        for ((slotId, selection) in request.variantSelections) {
             val variants = slotsById[slotId]?.variants.orEmpty()
-            if (variants.size < 2 || variants.none { it.id == variantId }) {
-                throw FieldException(HttpStatus.BAD_REQUEST, "variantSelections", "An exercise variant is no longer available for this workout.")
+            if (variants.size < 2 || variants.none { it.id == selection.variantId && it.exercise.id == selection.exerciseId }) {
+                throw FieldException(HttpStatus.BAD_REQUEST, "variantSelections", "The workout changed. Reload the page and select the exercise again.")
             }
         }
         val name = request.name?.trim()?.ifEmpty { null } ?: workout?.name ?: "Workout"
@@ -77,7 +77,7 @@ class WorkoutSessionServiceImpl(
             .orEmpty()
         slots.forEach { slot ->
             val variants = slot.variants
-            val selectedId = request.variantSelections[slot.id!!]
+            val selectedId = request.variantSelections[slot.id!!]?.variantId
             val variant = if (selectedId == null) {
                 nextVariant(variants.map { it.exercise.id!! }, lastExerciseIds)
             } else {

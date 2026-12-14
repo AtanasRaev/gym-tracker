@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router'
 import { ApiError } from '../api/auth'
 import { fetchOverview, type Overview, type OverviewWorkout } from '../api/overview'
 import { activateProgram, fetchPrograms, type ProgramSummary } from '../api/programs'
-import { startSession, type SessionSummary } from '../api/sessions'
+import { startSession, type SessionSummary, type VariantSelection } from '../api/sessions'
 import { useAuth } from '../auth/AuthContext'
 import { dayColor } from '../dayColors'
 import { formatDateTime, formatDaysAgo } from '../format'
@@ -20,7 +20,7 @@ export default function HomePage() {
   const [programs, setPrograms] = useState<ProgramSummary[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const [variantSelections, setVariantSelections] = useState<Record<number, Record<number, number>>>({})
+  const [variantSelections, setVariantSelections] = useState<Record<number, Record<number, VariantSelection>>>({})
   const [reload, setReload] = useState(0)
 
   useEffect(() => {
@@ -50,10 +50,10 @@ export default function HomePage() {
     }
   }
 
-  function selectVariant(workoutId: number, slotId: number, value: string) {
+  function selectVariant(workoutId: number, slotId: number, value?: VariantSelection) {
     setVariantSelections((current) => {
       const selections = { ...current[workoutId] }
-      if (value) selections[slotId] = Number(value)
+      if (value) selections[slotId] = value
       else delete selections[slotId]
       return { ...current, [workoutId]: selections }
     })
@@ -230,9 +230,9 @@ export default function HomePage() {
 
 function VariantPicker({ workout, selections, disabled, onSelect }: {
   workout: OverviewWorkout
-  selections?: Record<number, number>
+  selections?: Record<number, VariantSelection>
   disabled: boolean
-  onSelect: (slotId: number, value: string) => void
+  onSelect: (slotId: number, value?: VariantSelection) => void
 }) {
   if (!workout.variantSlots?.length) return null
 
@@ -242,8 +242,11 @@ function VariantPicker({ workout, selections, disabled, onSelect }: {
       {workout.variantSlots.map((slot) => (
         <label key={slot.id}>
           {slot.variants[0].exerciseName}
-          <select value={selections?.[slot.id] ?? ''} disabled={disabled}
-            onChange={(event) => onSelect(slot.id, event.target.value)}>
+          <select value={selections?.[slot.id]?.variantId ?? ''} disabled={disabled}
+            onChange={(event) => {
+              const variant = slot.variants.find((item) => item.id === Number(event.target.value))
+              onSelect(slot.id, variant && { variantId: variant.id, exerciseId: variant.exerciseId })
+            }}>
             <option value="">Automatic rotation</option>
             {slot.variants.map((variant, index) => (
               <option key={variant.id} value={variant.id}>{'ABC'[index]} · {variant.exerciseName}</option>

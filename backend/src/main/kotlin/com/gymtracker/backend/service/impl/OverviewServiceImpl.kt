@@ -63,7 +63,7 @@ class OverviewServiceImpl(
                     variantSlots = w.exercises.filter { it.alternates.isNotEmpty() }.map { slot ->
                         OverviewVariantSlotDto(
                             id = slot.id!!,
-                            variants = slot.variants.map { OverviewVariantDto(it.id!!, it.exercise.name) }
+                            variants = slot.variants.map { OverviewVariantDto(it.id!!, it.exercise.id!!, it.exercise.name) }
                         )
                     }
                 )

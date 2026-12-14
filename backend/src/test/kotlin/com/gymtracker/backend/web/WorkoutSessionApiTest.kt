@@ -226,6 +226,32 @@ class WorkoutSessionApiTest {
     }
 
     @Test
+    fun `start rejects a replaced exercise even when the variant ID stays the same`() {
+        val slot = legsA.exercises[0]
+        val alternate = ProgramExercise(parent = slot, exercise = bench, position = 1)
+        slot.alternates += alternate
+        em.persist(alternate)
+        em.flush()
+
+        legsA.program.active = true
+        send(get("/api/overview"), alice)
+            .andExpect(jsonPath("$.activeProgram.workouts[0].variantSlots[0].variants[1].exerciseId").value(bench.id))
+
+        val request = mapOf(
+            "programWorkoutId" to legsA.id,
+            "variantSelections" to mapOf(slot.id!! to mapOf("variantId" to alternate.id, "exerciseId" to bench.id))
+        )
+        alternate.exercise = Exercise(name = "Leg Press").also { em.persist(it) }
+        em.flush()
+        em.clear()
+
+        send(post("/api/sessions"), alice, request)
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.fieldErrors.variantSelections").exists())
+        send(get("/api/sessions"), alice).andExpect(jsonPath("$.length()").value(0))
+    }
+
+    @Test
     fun `start rotates the alternates of a slot and shows the last time of the chosen exercise`() {
         val slot = legsA.exercises[0]
         val alternate = ProgramExercise(parent = slot, exercise = bench, position = 1)
@@ -239,7 +265,7 @@ class WorkoutSessionApiTest {
 
         send(post("/api/sessions"), alice, mapOf(
             "programWorkoutId" to legsA.id,
-            "variantSelections" to mapOf(slot.id!! to alternate.id!!)
+            "variantSelections" to mapOf(slot.id!! to mapOf("variantId" to alternate.id, "exerciseId" to bench.id))
         ))
             .andExpect(status().isCreated)
             .andExpect(jsonPath("$.exercises[0].exerciseName").value("Bench Press"))
@@ -248,7 +274,7 @@ class WorkoutSessionApiTest {
 
         send(post("/api/sessions"), alice, mapOf(
             "programWorkoutId" to legsA.id,
-            "variantSelections" to mapOf(slot.id!! to -1L)
+            "variantSelections" to mapOf(slot.id!! to mapOf("variantId" to -1L, "exerciseId" to bench.id))
         )).andExpect(status().isBadRequest)
 
         // No earlier session of Legs A: variant A
