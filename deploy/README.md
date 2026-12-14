@@ -50,6 +50,21 @@ Before the first start, check the port is free: `sudo ss -lntp 'sport = :3004'`.
   can watch your network traffic can then copy a session cookie, so use this only on a
   network you trust.
 
+## Rest alerts
+
+Use the HTTPS address from Tailscale Serve or the localhost address from the SSH tunnel.
+An HTTP address on the Pi supports only the alert in the app.
+
+1. Open a workout.
+2. Enter the rest time in seconds.
+3. Select **Start rest**.
+4. Select **Enable notifications** if the button appears.
+5. Give the browser permission to show notifications.
+
+Keep the tab open. If the device suspends the tab, the alert can be late.
+The timer uses the end time to calculate the remaining time when the tab opens again.
+If you denied permission, change the notification setting for this site in your browser.
+
 ## Day to day
 
 ```sh

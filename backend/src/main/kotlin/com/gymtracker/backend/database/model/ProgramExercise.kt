@@ -28,6 +28,8 @@ class ProgramExercise(
     @Column(nullable = false)
     var position: Int,
 
+    var supersetNext: Boolean = false,
+
     @Column(name = "rest_seconds")
     var restSeconds: Int? = null,
 

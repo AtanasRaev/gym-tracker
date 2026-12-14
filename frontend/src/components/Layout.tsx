@@ -1,19 +1,24 @@
+import { House, CalendarDays, History, Dumbbell, LogOut } from 'lucide-react'
+import { RestProvider } from './RestTimer'
 import { useState } from 'react'
-import { Link, NavLink, Outlet, useNavigate } from 'react-router'
+import { Link, NavLink, Outlet, ScrollRestoration } from 'react-router'
 import { useAuth } from '../auth/AuthContext'
 
 export default function Layout() {
-  const { user, loading, signOut } = useAuth()
-  const navigate = useNavigate()
+  const { user, loading, signOut, beforeSignOutRef } = useAuth()
   const [signingOut, setSigningOut] = useState(false)
+
+  const [logoutError, setLogoutError] = useState(false)
 
   async function handleSignOut() {
     setSigningOut(true)
     try {
+      setLogoutError(false)
+      if (beforeSignOutRef.current && !(await beforeSignOutRef.current())) return
       await signOut()
-      navigate('/')
+      window.location.replace('/sign-in')
     } catch {
-      // The session may already be gone; the next /auth/me call shows the real state
+      setLogoutError(true)
     } finally {
       setSigningOut(false)
     }
@@ -21,20 +26,32 @@ export default function Layout() {
 
   return (
     <>
+      <ScrollRestoration />
       <header className="site-header">
         <div className="site-header-inner">
           <Link to="/" className="brand">
+            <img src="/favicon.svg" width="34" height="34" alt="" />
             Gym Tracker
           </Link>
           <nav className="site-nav">
             {user ? (
               <>
                 <NavLink to="/" end>
+                  <House />
                   Home
                 </NavLink>
-                <NavLink to="/programs">Programs</NavLink>
-                <NavLink to="/sessions">History</NavLink>
-                <NavLink to="/exercises">Exercises</NavLink>
+                <NavLink to="/programs">
+                  <CalendarDays />
+                  Programs
+                </NavLink>
+                <NavLink to="/sessions">
+                  <History />
+                  History
+                </NavLink>
+                <NavLink to="/exercises">
+                  <Dumbbell />
+                  Exercises
+                </NavLink>
               </>
             ) : (
               // A visitor sees the exercise catalog on the start page
@@ -50,6 +67,7 @@ export default function Layout() {
                 <>
                   <span className="site-user">{user.username}</span>
                   <button type="button" className="button button--ghost" onClick={handleSignOut} disabled={signingOut}>
+                    <LogOut size={16} />
                     Sign out
                   </button>
                 </>
@@ -67,7 +85,16 @@ export default function Layout() {
           )}
         </div>
       </header>
-      <Outlet />
+      {logoutError && (
+        <p role="alert" className="form-error">
+          Could not sign out. Try again.
+        </p>
+      )}
+      <RestProvider key={user?.id} userId={user?.id ?? 'guest'}>
+        <div inert={signingOut}>
+          <Outlet />
+        </div>
+      </RestProvider>
     </>
   )
 }

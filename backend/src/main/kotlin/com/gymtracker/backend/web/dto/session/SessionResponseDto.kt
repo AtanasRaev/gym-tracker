@@ -26,6 +26,11 @@ data class SessionResponseDto(
 )
 
 data class SessionExerciseResponseDto(
+    val supersetNext: Boolean = false,
+    val slotId: Long?,
+    val selected: Boolean,
+    val added: Boolean,
+    val restSeconds: Int?,
     val id: Long,
     val exerciseId: Long,
     val exerciseName: String,
@@ -40,6 +45,7 @@ data class SessionExerciseResponseDto(
 )
 
 data class SessionSetResponseDto(
+    val dropSet: Boolean = false,
     val id: Long,
     val position: Int,
     val targetReps: Int?,

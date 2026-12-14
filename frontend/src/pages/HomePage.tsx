@@ -1,4 +1,6 @@
 import { useEffect, useState, type CSSProperties } from 'react'
+import { ArrowUpRight, Play, Plus } from 'lucide-react'
+import Plates from '../components/Plates'
 import { Link, useNavigate } from 'react-router'
 import { ApiError } from '../api/auth'
 import { fetchOverview, type Overview, type OverviewWorkout } from '../api/overview'
@@ -13,6 +15,7 @@ import { formatDateTime, formatDaysAgo } from '../format'
  * program with a start button, the other days of the program, and the last workouts.
  */
 export default function HomePage() {
+  const [today] = useState(() => new Date())
   const { user } = useAuth()
   const navigate = useNavigate()
   const [overview, setOverview] = useState<Overview | null>(null)
@@ -38,11 +41,13 @@ export default function HomePage() {
     return () => controller.abort()
   }, [reload])
 
-  async function start(workoutId: number) {
+  async function start(workoutId?: number) {
     setBusy(true)
     setError(null)
     try {
-      const session = await startSession({ programWorkoutId: workoutId, variantSelections: variantSelections[workoutId] })
+      const session = await startSession(
+        workoutId ? { programWorkoutId: workoutId, variantSelections: variantSelections[workoutId] } : { name: 'Workout' },
+      )
       navigate(`/sessions/${session.id}`)
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not start the workout. Try again.')
@@ -74,11 +79,7 @@ export default function HomePage() {
   }
 
   if (!overview) {
-    return (
-      <main className="container container--narrow">
-        {error ? <p className="error">{error}</p> : <HomeSkeleton />}
-      </main>
-    )
+    return <main className="container container--narrow">{error ? <p className="error">{error}</p> : <HomeSkeleton />}</main>
   }
 
   const program = overview.activeProgram
@@ -88,147 +89,200 @@ export default function HomePage() {
   return (
     <main className="container container--narrow home">
       <header className="page-header">
-        <h1>Hi{user ? `, ${user.firstName || user.username}` : ''}</h1>
+        <div>
+          <p className="eyebrow">{today.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</p>
+          <h1>Hi{user ? `, ${user.firstName || user.username}` : ''}</h1>
+        </div>
+        <button className="button button--ghost page-header-action" disabled={busy} onClick={() => start()}>
+          <Plus size={18} />
+          Quick start
+        </button>
       </header>
 
-      {error && <p className="form-error" role="alert">{error}</p>}
+      {error && (
+        <p className="form-error" role="alert">
+          {error}
+        </p>
+      )}
 
       {overview.inProgress && <InProgressCard session={overview.inProgress} />}
 
-      {program && next && (
-        <section className="next-card" style={{ '--day-color': dayColor(nextIndex) } as CSSProperties} aria-labelledby="next-title">
-          <p className="next-label">
-            Next up · <Link to={`/programs/${program.id}`}>{program.name}</Link>
-          </p>
-          <div className="next-day">
-            <span className="day-number" aria-hidden="true">{nextIndex + 1}</span>
-            <div className="next-day-text">
-              <h2 id="next-title">{next.name}</h2>
-              <p className="muted">
-                Day {nextIndex + 1} of {program.workouts.length} · {exerciseCount(next)}
+      <div className="dashboard">
+        <div>
+          {program && next && (
+            <section
+              className="next-card"
+              style={{ '--day-color': dayColor(nextIndex) } as CSSProperties}
+              aria-labelledby="next-title"
+            >
+              <Plates />
+              <p className="next-label">
+                Next up · <Link to={`/programs/${program.id}`}>{program.name}</Link>
               </p>
-              <p className="muted">{next.lastDoneAt ? `Last done: ${formatDaysAgo(next.lastDoneAt)}` : 'Not done yet'}</p>
+              <div className="next-day">
+                <div className="next-day-text">
+                  <h2 id="next-title">{next.name}</h2>
+                  <p className="muted">
+                    Day {nextIndex + 1} of {program.workouts.length} · {exerciseCount(next)}
+                  </p>
+                  <p className="muted">{next.lastDoneAt ? `Last done: ${formatDaysAgo(next.lastDoneAt)}` : 'Not done yet'}</p>
+                </div>
+              </div>
+              <VariantPicker
+                workout={next}
+                selections={variantSelections[next.id]}
+                disabled={busy}
+                onSelect={(slotId, value) => selectVariant(next.id, slotId, value)}
+              />
+              <button type="button" className="button next-start" disabled={busy} onClick={() => start(next.id)}>
+                <Play size={18} fill="currentColor" /> Start {next.name}
+              </button>
+            </section>
+          )}
+
+          {program && program.workouts.length > 1 && (
+            <section className="home-section" aria-labelledby="other-days-title">
+              <h2 id="other-days-title" className="home-heading">
+                Other training days
+              </h2>
+              <ul className="day-list">
+                {program.workouts.map((workout, index) =>
+                  workout.id === next?.id ? null : (
+                    <li
+                      key={workout.id}
+                      className="day-row day-row--workout"
+                      style={{ '--day-color': dayColor(index) } as CSSProperties}
+                    >
+                      <span className="day-number day-number--small" aria-hidden="true">
+                        {index + 1}
+                      </span>
+                      <div className="day-row-text">
+                        <strong>{workout.name}</strong>
+                        <span className="muted">
+                          {exerciseCount(workout)} · {workout.lastDoneAt ? formatDaysAgo(workout.lastDoneAt) : 'Not done yet'}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        className="button button--ghost day-row-start"
+                        disabled={busy}
+                        aria-label={`Start ${workout.name}`}
+                        onClick={() => start(workout.id)}
+                      >
+                        Start <ArrowUpRight size={17} />
+                      </button>
+                      <VariantPicker
+                        workout={workout}
+                        selections={variantSelections[workout.id]}
+                        disabled={busy}
+                        onSelect={(slotId, value) => selectVariant(workout.id, slotId, value)}
+                      />
+                    </li>
+                  ),
+                )}
+              </ul>
+            </section>
+          )}
+
+          {program && program.workouts.length === 0 && (
+            <div className="empty">
+              <p>
+                <strong>{program.name}</strong> has no workout days yet.
+              </p>
+              <p>
+                <Link to={`/programs/${program.id}`}>Add the days</Link>
+              </p>
             </div>
+          )}
+
+          {!program && overview.programCount === 0 && (
+            <div className="empty home-empty">
+              <p>
+                <strong>Create your first training program</strong>
+              </p>
+              <p className="muted">Add your training days, for example Push, Pull and Legs. The app then shows the next day here.</p>
+              <Link to="/programs/new" className="button button--primary">
+                New program
+              </Link>
+            </div>
+          )}
+
+          {!program && overview.programCount > 0 && (
+            <section className="home-section" aria-labelledby="choose-title">
+              <h2 id="choose-title" className="home-heading">
+                Choose your active program
+              </h2>
+              <p className="muted">The home page shows the next training day of the active program.</p>
+              <ul className="day-list">
+                {programs
+                  ?.filter((p) => !p.archived)
+                  .map((p) => (
+                    <li key={p.id} className="day-row">
+                      <div className="day-row-text">
+                        <strong>{p.name}</strong>
+                        <span className="muted">
+                          {p.workoutCount} {p.workoutCount === 1 ? 'day' : 'days'}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        className="button button--ghost day-row-start"
+                        disabled={busy}
+                        aria-label={`Make ${p.name} active`}
+                        onClick={() => activate(p.id)}
+                      >
+                        Make active
+                      </button>
+                    </li>
+                  ))}
+              </ul>
+              {programs && programs.every((p) => p.archived) && (
+                <p className="muted">
+                  All your programs are archived. <Link to="/programs">Open the programs</Link> to restore one, or create a new one.
+                </p>
+              )}
+            </section>
+          )}
+        </div>
+        <section className="home-section recent" aria-labelledby="recent-title">
+          <div className="home-heading-row">
+            <h2 id="recent-title" className="home-heading">
+              Recent workouts
+            </h2>
+            {overview.recentSessions.length > 0 && <Link to="/sessions">See all</Link>}
           </div>
-          <VariantPicker workout={next} selections={variantSelections[next.id]} disabled={busy}
-            onSelect={(slotId, value) => selectVariant(next.id, slotId, value)} />
-          <button type="button" className="button next-start" disabled={busy} onClick={() => start(next.id)}>
-            Start {next.name}
-          </button>
-        </section>
-      )}
-
-      {program && program.workouts.length > 1 && (
-        <section className="home-section" aria-labelledby="other-days-title">
-          <h2 id="other-days-title" className="home-heading">Or choose another day</h2>
-          <ul className="day-list">
-            {program.workouts.map((workout, index) =>
-              workout.id === next?.id ? null : (
-                <li key={workout.id} className="day-row day-row--workout" style={{ '--day-color': dayColor(index) } as CSSProperties}>
-                  <span className="day-number day-number--small" aria-hidden="true">{index + 1}</span>
-                  <div className="day-row-text">
-                    <strong>{workout.name}</strong>
-                    <span className="muted">
-                      {exerciseCount(workout)} · {workout.lastDoneAt ? formatDaysAgo(workout.lastDoneAt) : 'Not done yet'}
+          {overview.recentSessions.length === 0 ? (
+            <p className="muted">No workouts yet. Your finished workouts show here.</p>
+          ) : (
+            <ul className="list">
+              {overview.recentSessions.map((session) => (
+                <li key={session.id}>
+                  <Link to={`/sessions/${session.id}`} className="list-item">
+                    <span className="list-title">
+                      {session.name}
+                      {!session.finishedAt && <span className="badge badge--active">In progress</span>}
                     </span>
-                  </div>
-                  <button type="button" className="button button--ghost day-row-start" disabled={busy}
-                    aria-label={`Start ${workout.name}`} onClick={() => start(workout.id)}>
-                    Start
-                  </button>
-                  <VariantPicker workout={workout} selections={variantSelections[workout.id]} disabled={busy}
-                    onSelect={(slotId, value) => selectVariant(workout.id, slotId, value)} />
-                </li>
-              ),
-            )}
-          </ul>
-        </section>
-      )}
-
-      {program && program.workouts.length === 0 && (
-        <div className="empty">
-          <p>
-            <strong>{program.name}</strong> has no workout days yet.
-          </p>
-          <p>
-            <Link to={`/programs/${program.id}`}>Add the days</Link>
-          </p>
-        </div>
-      )}
-
-      {!program && overview.programCount === 0 && (
-        <div className="empty home-empty">
-          <p>
-            <strong>Create your first training program</strong>
-          </p>
-          <p className="muted">Add your training days, for example Push, Pull and Legs. The app then shows the next day here.</p>
-          <Link to="/programs/new" className="button button--primary">
-            New program
-          </Link>
-        </div>
-      )}
-
-      {!program && overview.programCount > 0 && (
-        <section className="home-section" aria-labelledby="choose-title">
-          <h2 id="choose-title" className="home-heading">Choose your active program</h2>
-          <p className="muted">The home page shows the next training day of the active program.</p>
-          <ul className="day-list">
-            {programs
-              ?.filter((p) => !p.archived)
-              .map((p) => (
-                <li key={p.id} className="day-row">
-                  <div className="day-row-text">
-                    <strong>{p.name}</strong>
                     <span className="muted">
-                      {p.workoutCount} {p.workoutCount === 1 ? 'day' : 'days'}
+                      {formatDaysAgo(session.startedAt)} · {session.completedSetCount}{' '}
+                      {session.completedSetCount === 1 ? 'set' : 'sets'}
                     </span>
-                  </div>
-                  <button type="button" className="button button--ghost day-row-start" disabled={busy}
-                    aria-label={`Make ${p.name} active`} onClick={() => activate(p.id)}>
-                    Make active
-                  </button>
+                  </Link>
                 </li>
               ))}
-          </ul>
-          {programs && programs.every((p) => p.archived) && (
-            <p className="muted">
-              All your programs are archived. <Link to="/programs">Open the programs</Link> to restore one, or create a new one.
-            </p>
+            </ul>
           )}
         </section>
-      )}
-
-      <section className="home-section" aria-labelledby="recent-title">
-        <div className="home-heading-row">
-          <h2 id="recent-title" className="home-heading">Recent workouts</h2>
-          {overview.recentSessions.length > 0 && <Link to="/sessions">See all</Link>}
-        </div>
-        {overview.recentSessions.length === 0 ? (
-          <p className="muted">No workouts yet. Your finished workouts show here.</p>
-        ) : (
-          <ul className="list">
-            {overview.recentSessions.map((session) => (
-              <li key={session.id}>
-                <Link to={`/sessions/${session.id}`} className="list-item">
-                  <span className="list-title">
-                    {session.name}
-                    {!session.finishedAt && <span className="badge badge--active">In progress</span>}
-                  </span>
-                  <span className="muted">
-                    {formatDaysAgo(session.startedAt)} · {session.completedSetCount}{' '}
-                    {session.completedSetCount === 1 ? 'set' : 'sets'}
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+      </div>
     </main>
   )
 }
 
-function VariantPicker({ workout, selections, disabled, onSelect }: {
+function VariantPicker({
+  workout,
+  selections,
+  disabled,
+  onSelect,
+}: {
   workout: OverviewWorkout
   selections?: Record<number, VariantSelection>
   disabled: boolean
@@ -242,14 +296,19 @@ function VariantPicker({ workout, selections, disabled, onSelect }: {
       {workout.variantSlots.map((slot) => (
         <label key={slot.id}>
           {slot.variants[0].exerciseName}
-          <select value={selections?.[slot.id]?.variantId ?? ''} disabled={disabled}
+          <select
+            value={selections?.[slot.id]?.variantId ?? ''}
+            disabled={disabled}
             onChange={(event) => {
               const variant = slot.variants.find((item) => item.id === Number(event.target.value))
               onSelect(slot.id, variant && { variantId: variant.id, exerciseId: variant.exerciseId })
-            }}>
+            }}
+          >
             <option value="">Automatic rotation</option>
             {slot.variants.map((variant, index) => (
-              <option key={variant.id} value={variant.id}>{'ABC'[index]} · {variant.exerciseName}</option>
+              <option key={variant.id} value={variant.id}>
+                {'ABC'[index]} · {variant.exerciseName}
+              </option>
             ))}
           </select>
         </label>
@@ -269,8 +328,8 @@ function InProgressCard({ session }: { session: SessionSummary }) {
         <p className="next-label">Workout in progress</p>
         <h2>{session.name}</h2>
         <p className="muted">
-          Started {formatDateTime(session.startedAt)} · {session.completedSetCount}{' '}
-          {session.completedSetCount === 1 ? 'set' : 'sets'} done
+          Started {formatDateTime(session.startedAt)} · {session.completedSetCount} {session.completedSetCount === 1 ? 'set' : 'sets'}{' '}
+          done
         </p>
       </div>
       <Link to={`/sessions/${session.id}`} className="button button--primary">

@@ -101,7 +101,7 @@ export default function ExercisePicker({ open, onPick, onClose }: ExercisePicker
         .finally(() => {
           if (!controller.signal.aborted) setShownSearch(search)
         })
-    }, 250)
+    }, query.trim() ? 200 : 0)
     return () => {
       clearTimeout(timer)
       controller.abort()

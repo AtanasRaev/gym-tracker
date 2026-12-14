@@ -35,6 +35,7 @@ data class ProgramWorkoutResponseDto(
 )
 
 data class ProgramExerciseResponseDto(
+    val supersetNext: Boolean = false,
     val id: Long,
     val exerciseId: Long,
     val exerciseName: String,
@@ -49,6 +50,7 @@ data class ProgramExerciseResponseDto(
 )
 
 data class ProgramSetResponseDto(
+    val dropSet: Boolean = false,
     val id: Long,
     val position: Int,
     val targetReps: Int?,

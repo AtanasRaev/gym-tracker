@@ -1,4 +1,4 @@
-import { createContext, useContext } from 'react'
+import { createContext, useContext, type RefObject } from 'react'
 import type { SignUpData, User } from '../api/auth'
 
 export interface AuthState {
@@ -8,6 +8,7 @@ export interface AuthState {
   loading: boolean
   signIn: (email: string, password: string) => Promise<User>
   signUp: (data: SignUpData) => Promise<User>
+  beforeSignOutRef: RefObject<(() => Promise<boolean>) | null>
   signOut: () => Promise<void>
 }
 

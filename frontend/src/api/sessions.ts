@@ -12,6 +12,7 @@ export interface SessionSummary {
 }
 
 export interface SessionSet {
+  dropSet: boolean
   id: number
   position: number
   /** The planned reps from the program, or null. */
@@ -31,6 +32,11 @@ export interface PreviousExercise {
 }
 
 export interface SessionExercise {
+  selected: boolean
+  added: boolean
+  slotId: number | null
+  restSeconds: number | null
+  supersetNext: boolean
   id: number
   exerciseId: number
   exerciseName: string
@@ -59,7 +65,10 @@ export interface SessionInput {
   exercises: {
     id?: number
     exerciseId: number
-    sets: { id?: number; reps: number | null; kg: number | null; completed: boolean }[]
+    selected: boolean
+    restSeconds: number | null
+    supersetNext: boolean
+    sets: { id?: number; dropSet: boolean; reps: number | null; kg: number | null; completed: boolean }[]
   }[]
 }
 
@@ -74,7 +83,11 @@ export function fetchSession(id: number, signal?: AbortSignal): Promise<Session>
 export type VariantSelection = { variantId: number; exerciseId: number }
 
 /** Starts a session from a program workout, or an empty session with only a name. */
-export function startSession(start: { programWorkoutId?: number; name?: string; variantSelections?: Record<number, VariantSelection> }): Promise<Session> {
+export function startSession(start: {
+  programWorkoutId?: number
+  name?: string
+  variantSelections?: Record<number, VariantSelection>
+}): Promise<Session> {
   return sendJson('POST', '/api/sessions', start)
 }
 
@@ -82,8 +95,8 @@ export function updateSession(id: number, input: SessionInput): Promise<Session>
   return sendJson('PUT', `/api/sessions/${id}`, input)
 }
 
-export function finishSession(id: number): Promise<Session> {
-  return sendJson('POST', `/api/sessions/${id}/finish`)
+export function finishSession(id: number, addToProgram: number[] = []): Promise<Session> {
+  return sendJson('POST', `/api/sessions/${id}/finish`, { addToProgram })
 }
 
 export function deleteSession(id: number): Promise<void> {

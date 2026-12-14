@@ -305,4 +305,106 @@ class WorkoutSessionApiTest {
             .andExpect(jsonPath("$.exercises[0].exerciseName").value("Squat"))
             .andExpect(jsonPath("$.exercises[0].variant").value(0))
     }
+
+    @Test
+    fun `automatic rotation uses the selected slot even when a different slot has the same exercise`() {
+        val slot = legsA.exercises.first()
+        val alternate = ProgramExercise(parent = slot, exercise = bench, position = 1)
+        slot.alternates += alternate
+        em.persist(alternate)
+        legsA.exercises += ProgramExercise(workout = legsA, exercise = bench, position = 1)
+        em.flush()
+        em.clear()
+        val request = mapOf("programWorkoutId" to legsA.id)
+        val first = tree(send(post("/api/sessions"), alice, request))
+        val id = first.at("/id").asLong()
+        send(post("/api/sessions/$id/finish"), alice).andExpect(status().isOk)
+        em.flush()
+        em.clear()
+        send(post("/api/sessions"), alice, request)
+            .andExpect(jsonPath("$.exercises[0].variant").value(1))
+    }
+
+    @Test
+    fun `variants keep separate results and retain their plan after the program changes`() {
+        val slot = legsA.exercises.first()
+        slot.restSeconds = 90
+        slot.supersetNext = true
+        slot.sets[1].dropSet = true
+        val alternate = ProgramExercise(parent = slot, exercise = bench, position = 1, restSeconds = 45)
+        slot.alternates += alternate
+        em.persist(alternate)
+        legsA.exercises += ProgramExercise(workout = legsA, exercise = bench, position = 1)
+        em.flush()
+
+        val started = tree(send(post("/api/sessions"), alice, mapOf("programWorkoutId" to legsA.id))
+            .andExpect(jsonPath("$.exercises[0].sets[1].dropSet").value(true))
+            .andExpect(jsonPath("$.exercises[0].supersetNext").value(true))
+            .andExpect(jsonPath("$.exercises[1].selected").value(false)))
+        val id = started.at("/id").asLong()
+        alternate.restSeconds = 30
+        em.flush()
+        em.clear()
+
+        val exercises = listOf(squat, bench, bench).mapIndexed { i, exercise ->
+            mapOf<String, Any?>(
+                "id" to started.at("/exercises/$i/id").asLong(), "exerciseId" to exercise.id,
+                "selected" to (i != 0), "supersetNext" to (i < 2),
+                "sets" to if (i == 2) emptyList() else listOf(
+                    mapOf("kg" to (if (i == 0) 37.5 else 0), "reps" to 10 + i, "completed" to true)
+                )
+            )
+        }
+        send(put("/api/sessions/$id"), alice, mapOf("name" to "Day", "exercises" to exercises))
+            .andExpect(status().isOk)
+        send(post("/api/sessions/$id/finish"), alice).andExpect(status().isOk)
+        em.flush()
+        em.clear()
+        send(get("/api/sessions/$id"), alice)
+            .andExpect(jsonPath("$.exercises[0].selected").value(false))
+            .andExpect(jsonPath("$.exercises[0].sets[0].kg").value(37.5))
+            .andExpect(jsonPath("$.exercises[1].selected").value(true))
+            .andExpect(jsonPath("$.exercises[1].sets[0].kg").value(0))
+            .andExpect(jsonPath("$.exercises[1].restSeconds").value(45))
+        send(get("/api/sessions"), alice)
+            .andExpect(jsonPath("$[0].completedSetCount").value(2))
+            .andExpect(jsonPath("$[0].exerciseCount").value(3))
+    }
+
+    @Test
+    fun `finish copies only requested additions once and leaves logged weights in history`() {
+        val programId = legsA.program.id
+        val started = tree(send(post("/api/sessions"), alice, mapOf("programWorkoutId" to legsA.id)))
+        val id = started.at("/id").asLong()
+        val additions = listOf(bench, squat).map { exercise ->
+            mapOf("exerciseId" to exercise.id, "restSeconds" to 45, "sets" to listOf(
+                mapOf("kg" to 15, "reps" to 8, "completed" to true),
+                mapOf("kg" to 10, "reps" to 6, "completed" to true, "dropSet" to true)
+            ))
+        }
+        val saved = tree(send(put("/api/sessions/$id"), alice,
+            mapOf("name" to "Day", "exercises" to additions)).andExpect(status().isOk))
+        val copy = mapOf("addToProgram" to listOf(saved.at("/exercises/0/id").asLong()))
+        repeat(2) {
+            send(post("/api/sessions/$id/finish"), alice, copy).andExpect(status().isOk)
+            em.flush()
+            em.clear()
+        }
+        send(get("/api/programs/$programId"), alice)
+            .andExpect(jsonPath("$.workouts[0].exercises.length()").value(2))
+            .andExpect(jsonPath("$.workouts[0].exercises[1].exerciseId").value(bench.id))
+            .andExpect(jsonPath("$.workouts[0].exercises[1].restSeconds").value(45))
+            .andExpect(jsonPath("$.workouts[0].exercises[1].sets[1].dropSet").value(true))
+            .andExpect(jsonPath("$.workouts[0].exercises[1].sets[1].targetKg").isEmpty())
+    }
+
+    @Test
+    fun `cannot append an existing program exercise as a new addition`() {
+        val started = tree(send(post("/api/sessions"), alice, mapOf("programWorkoutId" to legsA.id)))
+        val id = started.at("/id").asLong()
+        send(post("/api/sessions/$id/finish"), alice,
+            mapOf("addToProgram" to listOf(started.at("/exercises/0/id").asLong())))
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.fieldErrors.addToProgram").exists())
+    }
 }

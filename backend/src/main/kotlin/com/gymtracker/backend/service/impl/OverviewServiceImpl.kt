@@ -29,10 +29,9 @@ class OverviewServiceImpl(
         val user = userRepository.requireByEmail(email)
         return OverviewDto(
             activeProgram = programRepository.findFirstByUserIdAndActiveIsTrue(user.id)?.let { toProgram(it, user.id) },
-            inProgress = sessionRepository.findFirstByUserIdAndFinishedAtIsNullOrderByStartedAtDesc(user.id)?.toSummaryDto(),
+            inProgress = sessionRepository.summaries(user.id, true, PageRequest.of(0, 1)).firstOrNull(),
             recentSessions = sessionRepository
-                .findByUserIdOrderByStartedAtDesc(user.id, PageRequest.of(0, RECENT_SESSIONS))
-                .map { it.toSummaryDto() },
+                .summaries(user.id, false, PageRequest.of(0, RECENT_SESSIONS)),
             programCount = programRepository.countByUserId(user.id)
         )
     }

@@ -48,8 +48,13 @@ class WorkoutSessionController(
     ): SessionResponseDto = sessionService.update(authentication.name, id, request)
 
     @PostMapping("/{id}/finish")
-    fun finish(authentication: Authentication, @PathVariable id: Long): SessionResponseDto =
-        sessionService.finish(authentication.name, id)
+    fun finish(
+        authentication: Authentication,
+        @PathVariable id: Long,
+        @RequestBody(required = false) request: FinishRequest?
+    ): SessionResponseDto = sessionService.finish(authentication.name, id, request?.addToProgram.orEmpty())
+
+    data class FinishRequest(val addToProgram: Set<Long> = emptySet())
 
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)

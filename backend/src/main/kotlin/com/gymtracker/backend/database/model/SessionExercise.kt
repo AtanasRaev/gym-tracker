@@ -20,6 +20,12 @@ class SessionExercise(
     @Column(nullable = false)
     var position: Int,
 
+    var slotId: Long? = null,
+    var selected: Boolean = true,
+    var added: Boolean = false,
+    var restSeconds: Int? = null,
+    var supersetNext: Boolean = false,
+
     /** The program variant: 0 = A, 1 = B, 2 = C. Null when the slot has no alternates. */
     var variant: Int? = null,
 

@@ -84,8 +84,8 @@ export async function sendWithCsrf(path: string, init: RequestInit, retry = true
 }
 
 /** The signed-in user, or null when there is no session. */
-export async function fetchCurrentUser(): Promise<User | null> {
-  const response = await fetch('/auth/me', { credentials: 'include' })
+export async function fetchCurrentUser(signal?: AbortSignal): Promise<User | null> {
+  const response = await fetch('/auth/me', { credentials: 'include', signal })
   if (response.status === 401) return null
   if (!response.ok) throw new ApiError(response.status, 'Could not load your account.')
   return response.json()

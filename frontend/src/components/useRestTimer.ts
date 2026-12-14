@@ -1,0 +1,12 @@
+import { createContext, useContext } from 'react'
+
+export const RestContext = createContext<{
+  start: (sessionId: number, seconds: number) => void
+  stop: (sessionId: number) => void
+} | null>(null)
+
+export function useRestTimer() {
+  const timer = useContext(RestContext)
+  if (!timer) throw new Error('Missing rest timer')
+  return timer
+}
