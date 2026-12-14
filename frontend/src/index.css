@@ -1,29 +1,16 @@
 :root {
-  --bg: #f6f7f9;
-  --surface: #ffffff;
-  --text: #1c1f24;
-  --muted: #5f6672;
-  --border: #e2e5ea;
-  --accent: #2f6fed;
-  --tag-bg: #eef2fb;
-  --error: #c62828;
-
-  color-scheme: light dark;
-  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --bg: #0e1012;
+  --surface: #191c20;
+  --text: #f4f6ef;
+  --muted: #a4abb4;
+  --border: #34383e;
+  --accent: #c0fb57;
+  --tag-bg: #292f25;
+  --error: #ff928a;
+  color-scheme: dark;
+  font-family: 'Manrope Variable', system-ui, sans-serif;
   line-height: 1.5;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #14161a;
-    --surface: #1d2026;
-    --text: #e8eaee;
-    --muted: #9aa1ad;
-    --border: #2c3038;
-    --accent: #6b9bff;
-    --tag-bg: #262c3a;
-    --error: #ff6b6b;
-  }
+  font-variant-numeric: tabular-nums;
 }
 
 * {
@@ -263,7 +250,7 @@ body {
 
 .button--primary {
   background: var(--accent);
-  color: #fff;
+  color: #10130d;
 }
 
 .button--ghost {
@@ -725,7 +712,7 @@ input[aria-invalid='true'] {
 .done-button--on {
   background: var(--accent);
   border-color: var(--accent);
-  color: #fff;
+  color: #10130d;
 }
 
 .trend {
@@ -1104,7 +1091,7 @@ input[aria-invalid='true'] {
 
 .tag--custom {
   background: var(--accent);
-  color: #fff;
+  color: #10130d;
 }
 
 .details-custom {
@@ -1177,7 +1164,7 @@ input[aria-invalid='true'] {
 .chip--active:hover {
   background: var(--accent);
   border-color: var(--accent);
-  color: #fff;
+  color: #10130d;
 }
 
 /* The chip is the visible control. The checkbox stays for the keyboard and screen readers. */
@@ -1213,7 +1200,7 @@ input[aria-invalid='true'] {
 }
 .tags li.tag--custom {
   background: var(--accent);
-  color: #fff;
+  color: #10130d;
 }
 
 .chip--disabled,
@@ -1387,7 +1374,7 @@ input[aria-invalid='true'] {
   border: none;
   border-radius: 999px;
   background: var(--accent);
-  color: #fff;
+  color: #10130d;
   font-family: inherit;
   font-size: 1.75rem;
   line-height: 1;
@@ -1462,7 +1449,7 @@ input[aria-invalid='true'] {
   height: 40px;
   border-radius: 999px;
   background: var(--day-color);
-  color: #fff;
+  color: #10130d;
   font-size: 1.125rem;
   font-weight: 700;
 }
@@ -1679,7 +1666,7 @@ input[aria-invalid='true'] {
 
 .program-exercise .variant-tag {
   background: var(--day-color);
-  color: #fff;
+  color: #10130d;
 }
 
 .day-add-exercise {
@@ -1822,7 +1809,7 @@ input[aria-invalid='true'] {
   min-height: 52px;
   border: none;
   background: var(--day-color);
-  color: #fff;
+  color: #10130d;
   font-size: 1.0625rem;
   font-weight: 600;
 }
@@ -2022,3 +2009,159 @@ input[aria-invalid='true'] {
   background: var(--surface);
   font: inherit;
 }
+
+/* Training workspace */
+body { min-height: 100dvh }
+button, input, select, textarea { font-family: inherit }
+a { color: var(--accent); text-underline-offset: 3px }
+a, button { -webkit-tap-highlight-color: transparent }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px }
+h1, h2, h3, .title-input { letter-spacing: -.035em; overflow-wrap: anywhere }
+.site-header { background: var(--bg); border-color: #24282b }
+.site-header-inner { max-width: 1090px; padding-block: 16px; gap: 32px }
+.brand, .site-nav a, .button { display: inline-flex; gap: 8px; align-items: center }
+.brand { font-size: 1.15rem; letter-spacing: -.045em; font-weight: 850; white-space: nowrap }
+.site-user { max-width: 10vw }
+.site-nav { gap: 4px }
+.site-nav a { font-size: .88rem; font-weight: 650; padding: 10px 13px; border-radius: 12px }
+.site-nav svg { width: 18px; height: 18px }
+.site-nav a.active { color: var(--accent); background: var(--tag-bg) }
+.container { max-width: 1090px; padding-top: 36px }
+.container--narrow { max-width: 760px }
+.page-header { align-items: center; flex-wrap: wrap; margin-bottom: 24px }
+.page-header h1 { font-size: clamp(1.8rem, 4vw, 2.45rem); line-height: 1.18; font-weight: 800 }
+.page-header > div { min-width: 0 }
+.eyebrow, .next-label, .pair-label { font-weight: 800; text-transform: uppercase; font-size: .72rem; letter-spacing: .11em; color: var(--accent); margin: 0 0 6px }
+.button { border-radius: 12px; font-size: .88rem; font-weight: 750; padding: 10px 16px; min-height: 44px; line-height: 1.25; overflow-wrap: anywhere }
+.button--primary, .next-start { background: var(--accent); color: #14180d }
+.button--ghost { background: var(--surface) }
+.button:active:not(:disabled), .chip:active:not(:disabled) { transform: scale(.98) }
+.button:hover:not(:disabled) { filter: brightness(1.1) }
+.link-button { font-weight: 650; min-height: 32px }
+.icon-button { width: 38px; height: 38px }
+.auth-card, .panel, .program-day, .empty, .card { border-radius: 18px }
+.auth-card { padding: clamp(18px, 5vw, 36px) }
+.list-item, .day-row, .program-row { border-radius: 15px; padding: 16px; gap: 5px }
+.list-item { position: relative; padding-right: 36px }
+.list-item::after { content: ''; position: absolute; right: 19px; top: 45%; width: 7px; height: 7px; border-right: 2px solid var(--muted); border-top: 2px solid var(--muted); transform: rotate(45deg) }
+.list-title { font-weight: 780; overflow-wrap: anywhere; flex-wrap: wrap }
+.badge { padding: 3px 9px; font-weight: 700 }
+.program-row { padding: 0; overflow: hidden }
+.program-row .list-item { padding: 16px; min-width: 0 }
+.program-row .list-item::after { display: none }
+.home { max-width: 1090px }
+.dashboard { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px }
+.next-card, .home-empty { position: relative; isolation: isolate; overflow: hidden; padding: clamp(20px, 3vw, 32px); border: 1px solid #41463a; border-radius: 22px; background: radial-gradient(ellipse at 86% 0%, #38452b, transparent 70%), linear-gradient(135deg,#22271f,#151a17); gap: 18px; margin-bottom: 28px }
+.plates { width: 53%; color: var(--day-color); position: absolute; z-index: -1; top: -4px; right: -5%; mask-image: linear-gradient(90deg, transparent, black 44%) }
+.next-day-text { max-width: 65% }
+.next-day-text h2 { font-size: clamp(1.8rem,4vw,2.7rem); margin-bottom: 8px; font-weight: 850 }
+.next-day-text p { color: #c3ccbd }
+.next-label { margin: 0; max-width: 70%; overflow-wrap: anywhere }
+.next-start { font-size: 1rem; margin-top: auto }
+.workout-variants { background: #12160fe6; border-radius: 12px; padding: 11px 14px; font-size: .87rem }
+.workout-variants summary { font-weight: 650; cursor: pointer }
+.workout-variants select { max-width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--border); padding: 8px; border-radius: 8px }
+.day-row { border-left: 1px solid var(--border); gap: 12px }
+.day-number, .day-number--small { color: var(--day-color); background: color-mix(in srgb,var(--day-color) 12%,#171a1c); border-radius: 12px }
+.home-heading { font-size: 1.15rem; margin-bottom: 14px }
+.home-heading-row a { font-size: .85rem; text-decoration: none }
+.home-empty { text-align: left; align-items: flex-start }
+.home-empty strong { font-size: 1.55rem; letter-spacing: -.035em }
+.home-empty .button { margin-top: 12px }
+.in-progress-card { border: 1px solid #718a46; gap: 12px }
+.session-header { margin-bottom: 22px }
+.session-header .title-input { font-size: 1.85rem; font-weight: 800 }
+.log-stats, .variant-tabs, .set-types, .rest-controls, .save-bar-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center }
+.log-stats { gap: 14px; font-size: .83rem; color: var(--muted); margin-top: 16px }
+.log-stats strong { color: var(--accent) }
+.log-stats span { margin-left: auto }
+.panel { padding: 20px; gap: 10px }
+.exercise-title { font-size: 1.23rem; font-weight: 800 }
+.exercise-footer { gap: 12px }
+.variant-tabs { margin-bottom: 6px }
+.variant-tabs button { flex: 1; align-self: stretch; min-width: 92px; justify-content: center; overflow-wrap: anywhere }
+.paired { border-top: 2px solid var(--accent) }
+.pair-label { letter-spacing: .06em; margin: 0 }
+button.chip { background: #22262b; text-transform: none; font-weight: 600; min-height: 36px; border-radius: 10px; padding: 7px 10px; font-size: .8rem; cursor: pointer }
+button.chip[aria-pressed=true] { border-color: #869e54; background: #313e23; color: var(--accent) }
+button.chip:disabled { opacity: .5 }
+.set-types { margin-bottom: 6px }
+.sets-table th, .sets-table td { text-align: center; padding: 4px }
+.sets-table input { max-width: 130px; min-height: 44px; font-weight: 700; font-size: 1rem }
+.set-number button.chip { padding: 4px; justify-content: center; min-width: 36px; font-size: .72rem }
+.done-button { width: 42px; height: 42px; border-radius: 12px }
+.done-button--on { background: var(--accent); color: var(--bg) }
+.previous-cell { white-space: normal; font-size: .8rem; min-width: 72px }
+.rest-controls { justify-content: space-between; padding-top: 12px; border-top: 1px solid var(--border) }
+.rest-controls label { display: flex; align-items: center; gap: 10px; font-size: .88rem; color: var(--muted) }
+.rest-controls input { width: 74px; text-align: center }
+.rest-timer { position: sticky; z-index: 8; top: 0; background: #26321e; border-bottom: 1px solid #5b733c; padding: 12px max(16px, calc((100% - 720px)/2)); color: var(--accent) }
+.rest-timer .toolbar { align-items: center; gap: 10px }
+.rest-timer strong { font-size: 1.2rem }
+.rest-timer small { display: block; margin-top: 6px }
+.save-bar { z-index: 5; max-height: 72dvh; overflow-y: auto; background: #101214f7; border-top: 1px solid #393d42; padding-block: 14px }
+.save-bar fieldset { margin: 0; min-width: 0; border: 1px solid var(--border); border-radius: 12px }
+.save-bar legend { font-weight: 800 }
+.save-bar p { font-size: .91rem }
+.copy-option { display: flex; align-items: center; gap: 10px; min-height: 40px }
+.copy-option input { width: 20px; height: 20px; accent-color: var(--accent) }
+.save-bar .form-error { display: flex; align-items: center; justify-content: space-between; gap: 10px }
+.program-day .day-header { background: var(--surface) }
+.program-day { border-top-width: 2px }
+.program-exercise { border-left-width: 1px; border-radius: 14px }
+.program-exercise .icon-button, .program-alternate .icon-button { min-width: 34px; min-height: 36px }
+.program-exercise .toolbar { gap: 5px }
+.program-exercise-name { overflow-wrap: anywhere }
+.plan-fields { flex-wrap: wrap }
+.card-image--empty { background: linear-gradient(140deg, #303727, #181c17); color: var(--accent) }
+.card-body { padding: 16px }
+.catalog-search { width: 100%; padding: 14px 18px; font: inherit; background: var(--surface); color: var(--text); border-radius: 14px; border: 1px solid var(--border); margin-bottom: 20px }
+@media (min-width: 860px) {
+  .dashboard { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 32px }
+  .recent { padding: 22px; border: 1px solid var(--border); border-radius: 20px; align-self: start; background: var(--surface) }
+  .recent .list { margin: 0; gap: 0 }
+  .recent .list-item { padding-left: 0; border: none; border-top: 1px solid var(--border); border-radius: 0 }
+  .recent .list-item:hover { color: var(--accent) }
+}
+@media (max-width: 920px) {
+  .site-header-inner { gap: 12px }
+  .site-user { display: none }
+  .site-nav a { padding-inline: 8px }
+}
+@media (max-width: 800px) {
+  .site-header-inner { flex-wrap: wrap; padding-block: 12px }
+  .site-nav { position: fixed; bottom: 0; left: 0; z-index: 10; width: 100%; background: #15181b; border-top: 1px solid var(--border); padding: 6px 6px calc(6px + env(safe-area-inset-bottom)); gap: 2px }
+  .site-nav a { flex: 1; flex-direction: column; font-size: .7rem; gap: 4px; font-weight: 700; padding: 6px 2px; border: none }
+  .site-nav svg { width: 21px; height: 21px }
+  .site-nav a.active { background: transparent }
+  .container { padding: 22px 14px calc(100px + env(safe-area-inset-bottom)) }
+  .save-bar { bottom: calc(67px + env(safe-area-inset-bottom)); margin-inline: -14px; padding: 10px 14px }
+  .panel { padding: 14px 12px }
+  .page-header { margin-bottom: 18px }
+  .day-row { padding: 12px }
+  .button { padding: 10px 12px; min-height: 42px }
+  .site-account .button { font-size: .8rem; min-height: 38px }
+  .brand { font-size: 1rem }
+  .next-start { min-height: 50px }
+  .page-header-action { font-size: .81rem }
+  .log-stats { font-size: .76rem; gap: 9px }
+  .exercise-footer { gap: 10px }
+  .exercise-footer .link-button { font-size: .8rem }
+  .sets-table td, .sets-table th { padding: 3px 2px }
+  .sets-table th { font-size: .75rem }
+  .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px }
+  .card-body { padding: 12px }
+}
+@media (max-width: 380px) {
+  .site-account .button { padding: 7px }
+  .site-header-inner { gap: 4px }
+  .site-account { gap: 4px }
+  .day-body { padding: 8px }
+  .program-exercise { padding: 9px }
+  .previous-cell { min-width: 52px; font-size: .7rem }
+}
+html { scroll-padding-block: 90px 160px }
+button.chip { align-self: flex-start }
+.variant-tabs button.chip { align-self: stretch }
+.card-body h2, .day-row-text { overflow-wrap: anywhere }
+.list > li { content-visibility: auto; contain-intrinsic-size: auto 80px }

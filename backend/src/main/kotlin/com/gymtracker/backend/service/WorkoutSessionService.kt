@@ -15,7 +15,7 @@ interface WorkoutSessionService {
 
     fun update(email: String, id: Long, request: SessionRequestDto): SessionResponseDto
 
-    fun finish(email: String, id: Long): SessionResponseDto
+    fun finish(email: String, id: Long, addToProgram: Set<Long> = emptySet()): SessionResponseDto
 
     fun delete(email: String, id: Long)
 }

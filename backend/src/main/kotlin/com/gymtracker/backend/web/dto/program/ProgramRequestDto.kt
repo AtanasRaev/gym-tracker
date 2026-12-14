@@ -46,6 +46,7 @@ data class ProgramWorkoutRequestDto(
 )
 
 data class ProgramExerciseRequestDto(
+    val supersetNext: Boolean = false,
     val id: Long? = null,
 
     @field:NotNull(message = "Choose an exercise")
@@ -69,6 +70,7 @@ data class ProgramExerciseRequestDto(
 )
 
 data class ProgramSetRequestDto(
+    val dropSet: Boolean = false,
     val id: Long? = null,
 
     /** Optional. A program plans only the number of sets. */

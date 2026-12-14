@@ -6,7 +6,7 @@ export interface OverviewWorkout {
   name: string
   position: number
   exerciseCount: number
-  variantSlots?: { id: number; variants: { id: number; exerciseName: string }[] }[]
+  variantSlots?: { id: number; variants: { id: number; exerciseId: number; exerciseName: string }[] }[]
   /** When the user last finished a workout of this day, or null. */
   lastDoneAt: string | null
 }

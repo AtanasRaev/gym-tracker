@@ -23,6 +23,8 @@ class SessionSet(
     @Column(nullable = false)
     var position: Int,
 
+    var dropSet: Boolean = false,
+
     @Column(name = "target_reps")
     var targetReps: Int? = null,
 

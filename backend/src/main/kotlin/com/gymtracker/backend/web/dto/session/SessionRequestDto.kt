@@ -12,15 +12,17 @@ import java.math.BigDecimal
 
 /**
  * Starts a session. With [programWorkoutId], the session copies the exercises and sets of that
- * workout, and the planned reps and kg become the start values. Without it, the session is empty.
+ * workout. The user enters the reps and weight. Without a workout ID, the session is empty.
  */
 data class StartSessionRequestDto(
     val programWorkoutId: Long? = null,
 
     @field:Size(max = 255, message = "Name must be at most 255 characters")
     val name: String? = null,
-    val variantSelections: Map<Long, Long> = emptyMap()
+    val variantSelections: Map<Long, VariantSelectionDto> = emptyMap()
 )
+
+data class VariantSelectionDto(val variantId: Long, val exerciseId: Long)
 
 /** The full session. PUT matches the items by `id` in the same way as a program. */
 data class SessionRequestDto(
@@ -32,11 +34,16 @@ data class SessionRequestDto(
     val notes: String? = null,
 
     @field:Valid
-    @field:Size(max = 30, message = "A session can have at most 30 exercises")
+    @field:Size(max = 90, message = "A session can have at most 90 exercise variants")
     val exercises: List<SessionExerciseRequestDto> = emptyList()
 )
 
 data class SessionExerciseRequestDto(
+    val supersetNext: Boolean = false,
+    val selected: Boolean? = null,
+    @field:Min(0)
+    @field:Max(3600)
+    val restSeconds: Int? = null,
     val id: Long? = null,
 
     @field:NotNull(message = "Choose an exercise")
@@ -49,6 +56,7 @@ data class SessionExerciseRequestDto(
 
 /** A completed set must have reps and kg. Use 0 kg for a bodyweight exercise. */
 data class SessionSetRequestDto(
+    val dropSet: Boolean = false,
     val id: Long? = null,
 
     @field:Min(value = 0, message = "Reps cannot be negative")

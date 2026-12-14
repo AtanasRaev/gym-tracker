@@ -1,5 +1,6 @@
-import { useEffect, useState, type CSSProperties } from 'react'
-import { useNavigate, useParams } from 'react-router'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
+import { useAuth } from '../auth/AuthContext'
+import { useBlocker, useNavigate, useParams } from 'react-router'
 import { ApiError, type FieldErrors } from '../api/auth'
 import type { Exercise } from '../api/exercises'
 import {
@@ -21,6 +22,7 @@ import SettingsEditor from '../components/SettingsEditor'
 import { newKey, toNumber, toText } from '../format'
 
 interface DraftSet {
+  dropSet: boolean
   key: string
   id?: number
   /** Not shown. A program plans only the number of sets. Kept so that a save does not delete old values. */
@@ -38,6 +40,7 @@ interface DraftExercise {
   id?: number
   exerciseId: number
   exerciseName: string
+  supersetNext: boolean
   restSeconds: string
   notes: string
   sets: DraftSet[]
@@ -93,11 +96,13 @@ function toDraftExercise(e: ProgramExercise): DraftExercise {
     id: e.id,
     exerciseId: e.exerciseId,
     exerciseName: e.exerciseName,
+    supersetNext: e.supersetNext,
     restSeconds: toText(e.restSeconds),
     notes: e.notes ?? '',
     sets: e.sets.map((s) => ({
       key: newKey(),
       id: s.id,
+      dropSet: s.dropSet,
       targetReps: toText(s.targetReps),
       targetKg: toText(s.targetKg),
     })),
@@ -111,9 +116,10 @@ function newDraftExercise(exercise: Exercise, settings: ExerciseSetting[] = []):
     key: newKey(),
     exerciseId: exercise.id,
     exerciseName: exercise.name,
+    supersetNext: false,
     restSeconds: '',
     notes: '',
-    sets: [1, 2, 3].map(() => ({ key: newKey(), targetReps: '', targetKg: '' })),
+    sets: [1, 2, 3].map(() => ({ key: newKey(), dropSet: false, targetReps: '', targetKg: '' })),
     alternates: [],
     settings,
   }
@@ -123,9 +129,10 @@ function toExerciseInput(e: DraftExercise): ProgramExerciseInput {
   return {
     id: e.id,
     exerciseId: e.exerciseId,
+    supersetNext: e.supersetNext,
     restSeconds: toNumber(e.restSeconds),
     notes: e.notes.trim() || null,
-    sets: e.sets.map((s) => ({ id: s.id, targetReps: toNumber(s.targetReps), targetKg: toNumber(s.targetKg) })),
+    sets: e.sets.map((s) => ({ id: s.id, dropSet: s.dropSet, targetReps: toNumber(s.targetReps), targetKg: toNumber(s.targetKg) })),
   }
 }
 
@@ -245,21 +252,55 @@ export default function ProgramEditorPage() {
     return () => controller.abort()
   }, [programId])
 
+  const { beforeSignOutRef } = useAuth()
+  const leaving = useRef(false)
+  const confirmDiscard = () => window.confirm('Discard unsaved program changes?')
+  useBlocker(() => !leaving.current && (busy || (dirty && !confirmDiscard())))
+  useLayoutEffect(() => {
+    beforeSignOutRef.current = async () => {
+      if (busy || (dirty && !confirmDiscard())) return false
+      leaving.current = true
+      return true
+    }
+    return () => {
+      beforeSignOutRef.current = null
+    }
+  }, [dirty, busy, beforeSignOutRef])
   // Ask before the user closes the tab with changes that are not saved
   useEffect(() => {
     if (!dirty) return
-    const warn = (event: BeforeUnloadEvent) => event.preventDefault()
+    const warn = (event: BeforeUnloadEvent) => {
+      if (!leaving.current) event.preventDefault()
+    }
     window.addEventListener('beforeunload', warn)
     return () => window.removeEventListener('beforeunload', warn)
   }, [dirty])
 
   function update(change: (d: Draft) => Draft) {
+    leaving.current = false
     setDraft(change)
     setDirty(true)
   }
 
   function updateWorkout(key: string, change: (w: DraftWorkout) => DraftWorkout) {
-    update((d) => ({ ...d, workouts: d.workouts.map((w) => (w.key === key ? change(w) : w)) }))
+    update((d) => ({
+      ...d,
+      workouts: d.workouts.map((w) => {
+        if (w.key !== key) return w
+        const next = change(w)
+        if (w.exercises === next.exercises) return next
+        // Moving or removing a partner must not link a different exercise.
+        return {
+          ...next,
+          exercises: next.exercises.map((e, i) => {
+            const old = w.exercises.indexOf(e)
+            return old >= 0 && e.supersetNext && w.exercises[old + 1]?.key !== next.exercises[i + 1]?.key
+              ? { ...e, supersetNext: false }
+              : e
+          }),
+        }
+      }),
+    }))
   }
 
   function updateExercise(workoutKey: string, key: string, change: (e: DraftExercise) => DraftExercise) {
@@ -301,6 +342,7 @@ export default function ProgramEditorPage() {
       const saved = programId === null ? await createProgram(input) : await updateProgram(programId, input)
       setDraft(toDraft(saved))
       setDirty(false)
+      if (programId === null) leaving.current = true
       if (programId === null) navigate(`/programs/${saved.id}`, { replace: true })
       return saved
     } catch (err) {
@@ -320,11 +362,13 @@ export default function ProgramEditorPage() {
   async function start(workoutIndex: number) {
     // Save first, so the session copies what the user sees
     const program = dirty ? await save() : null
+    if (dirty && !program) return
     const workoutId = program ? program.workouts[workoutIndex]?.id : draft.workouts[workoutIndex]?.id
     if (workoutId === undefined) return
     setBusy(true)
     try {
       const session = await startSession({ programWorkoutId: workoutId })
+      leaving.current = true
       navigate(`/sessions/${session.id}`)
     } catch (err) {
       setMessage(err instanceof ApiError ? err.message : 'Could not start the workout. Try again.')
@@ -338,6 +382,7 @@ export default function ProgramEditorPage() {
     setBusy(true)
     try {
       await deleteProgram(programId)
+      leaving.current = true
       navigate('/programs', { replace: true })
     } catch (err) {
       setMessage(err instanceof ApiError ? err.message : 'Could not delete the program. Try again.')
@@ -350,29 +395,89 @@ export default function ProgramEditorPage() {
     const err = (path: string) => errors[path]
     return (
       <>
-        {exercise.sets.map((_, si) => err(`${ep}.sets[${si}].targetReps`) ?? err(`${ep}.sets[${si}].targetKg`)).filter(Boolean).slice(0, 1).map((m) => (
-          <p key="set-error" className="field-error">{m}</p>
-        ))}
+        {exercise.sets
+          .map((_, si) => err(`${ep}.sets[${si}].targetReps`) ?? err(`${ep}.sets[${si}].targetKg`))
+          .filter(Boolean)
+          .slice(0, 1)
+          .map((m) => (
+            <p key="set-error" className="field-error">
+              {m}
+            </p>
+          ))}
 
         <div className="plan-fields">
           <div className="plan-field">
             <span>Sets</span>
             <div className="stepper">
-            <button type="button" className="icon-button" aria-label="Remove a set"
-              disabled={exercise.sets.length <= MIN_SETS}
-              onClick={() => updateExercise(workoutKey, exercise.key, (e) => ({ ...e, sets: e.sets.slice(0, -1) }))}>−</button>
-            <output aria-live="polite" aria-label="Number of sets">{exercise.sets.length}</output>
-            <button type="button" className="icon-button" aria-label="Add a set"
-              disabled={exercise.sets.length >= MAX_SETS}
-              onClick={() => updateExercise(workoutKey, exercise.key, (e) => ({ ...e, sets: [...e.sets, { key: newKey(), targetReps: '', targetKg: '' }] }))}>+</button>
+              <button
+                type="button"
+                className="icon-button"
+                aria-label="Remove a set"
+                disabled={exercise.sets.length <= MIN_SETS}
+                onClick={() => updateExercise(workoutKey, exercise.key, (e) => ({ ...e, sets: e.sets.slice(0, -1) }))}
+              >
+                −
+              </button>
+              <output aria-live="polite" aria-label="Number of sets">
+                {exercise.sets.length}
+              </output>
+              <button
+                type="button"
+                className="icon-button"
+                aria-label="Add a set"
+                disabled={exercise.sets.length >= MAX_SETS}
+                onClick={() =>
+                  updateExercise(workoutKey, exercise.key, (e) => ({
+                    ...e,
+                    sets: [...e.sets, { key: newKey(), dropSet: false, targetReps: '', targetKg: '' }],
+                  }))
+                }
+              >
+                +
+              </button>
             </div>
           </div>
           <label className="plan-field">
             <span>Rest (s)</span>
-            <input inputMode="numeric" placeholder="–" value={exercise.restSeconds}
+            <input
+              inputMode="numeric"
+              placeholder="–"
+              value={exercise.restSeconds}
               aria-invalid={err(`${ep}.restSeconds`) ? true : undefined}
-              onChange={(e) => updateExercise(workoutKey, exercise.key, (x) => ({ ...x, restSeconds: e.target.value }))} />
+              onChange={(e) => updateExercise(workoutKey, exercise.key, (x) => ({ ...x, restSeconds: e.target.value }))}
+            />
           </label>
+        </div>
+        <div className="set-types">
+          {exercise.sets.slice(1).map((set, i) => (
+            <button
+              type="button"
+              className="chip"
+              key={set.key}
+              aria-pressed={set.dropSet}
+              onClick={() =>
+                updateExercise(workoutKey, exercise.key, (e) => ({
+                  ...e,
+                  sets: e.sets.map((s) => (s.key === set.key ? { ...s, dropSet: !s.dropSet } : s)),
+                }))
+              }
+            >
+              Set {i + 2} · {set.dropSet ? 'Drop' : 'Regular'}
+            </button>
+          ))}
+          <button
+            type="button"
+            className="link-button"
+            disabled={exercise.sets.length >= MAX_SETS || !exercise.sets.length}
+            onClick={() =>
+              updateExercise(workoutKey, exercise.key, (e) => ({
+                ...e,
+                sets: [...e.sets, { key: newKey(), dropSet: true, targetReps: '', targetKg: '' }],
+              }))
+            }
+          >
+            + Drop set
+          </button>
         </div>
         {err(`${ep}.restSeconds`) && <p className="field-error">{err(`${ep}.restSeconds`)}</p>}
         {/* Saved at once, not with the program. Not dirty: the program does not change. */}
@@ -382,12 +487,22 @@ export default function ProgramEditorPage() {
           onSaved={(settings) => setDraft((d) => withSettings(d, exercise.exerciseId, settings))}
         />
         {exercise.notes || notesOpen.has(exercise.key) ? (
-          <input className="notes-input" placeholder="Notes" aria-label={`Notes for ${exercise.exerciseName}`} maxLength={2000}
-            value={exercise.notes} autoFocus={!exercise.notes}
-            onChange={(e) => updateExercise(workoutKey, exercise.key, (x) => ({ ...x, notes: e.target.value }))} />
+          <input
+            className="notes-input"
+            placeholder="Notes"
+            aria-label={`Notes for ${exercise.exerciseName}`}
+            maxLength={2000}
+            value={exercise.notes}
+            autoFocus={!exercise.notes}
+            onChange={(e) => updateExercise(workoutKey, exercise.key, (x) => ({ ...x, notes: e.target.value }))}
+          />
         ) : (
-          <button type="button" className="link-button day-link" aria-label={`Add a note to ${exercise.exerciseName}`}
-            onClick={() => setNotesOpen((current) => new Set(current).add(exercise.key))}>
+          <button
+            type="button"
+            className="link-button day-link"
+            aria-label={`Add a note to ${exercise.exerciseName}`}
+            onClick={() => setNotesOpen((current) => new Set(current).add(exercise.key))}
+          >
             + Add note
           </button>
         )}
@@ -403,239 +518,351 @@ export default function ProgramEditorPage() {
 
   return (
     <main className="container container--narrow">
-      <header className="page-header">
-        <h1>{programId === null ? 'New program' : 'Edit program'}</h1>
-        {dirty && <span className="muted">Not saved</span>}
-        {programId !== null && draft.active && <span className="badge badge--active">Active</span>}
-        {programId !== null && !draft.active && !draft.archived && (
-          <button type="button" className="button button--ghost button--small page-header-action" disabled={busy}
-            onClick={async () => {
-              setMessage(null)
-              try {
-                await activateProgram(programId)
-                // Not a change to the program, so the draft stays saved
-                setDraft((d) => ({ ...d, active: true }))
-              } catch (err) {
-                setMessage(err instanceof ApiError ? err.message : 'Could not make the program active. Try again.')
-              }
-            }}>
-            Make active
-          </button>
-        )}
-      </header>
-
-      <div className="panel">
-        <label className="field">
-          <span>Name</span>
-          <input
-            value={draft.name}
-            maxLength={255}
-            placeholder="Push Pull Legs"
-            aria-invalid={err('name') ? true : undefined}
-            onChange={(e) => update((d) => ({ ...d, name: e.target.value }))}
-          />
-          {err('name') && <span className="field-error">{err('name')}</span>}
-        </label>
-        <label className="field">
-          <span>Description</span>
-          <textarea
-            rows={2}
-            maxLength={2000}
-            value={draft.description}
-            onChange={(e) => update((d) => ({ ...d, description: e.target.value }))}
-          />
-        </label>
-        {programId !== null && (
-          <label className="checkbox">
-            <input
-              type="checkbox"
-              checked={draft.archived}
-              onChange={(e) => update((d) => ({ ...d, archived: e.target.checked }))}
-            />
-            Archived (hidden from the program list)
-          </label>
-        )}
-      </div>
-
-      <div className="section-heading">
-        <h2>Workout days</h2>
-        <p className="muted">
-          Add one workout for each training day, for example Push, Pull and Legs. Then add the exercises of each
-          day. You do the days in this order, then start again from the first day.
-        </p>
-      </div>
-
-      {draft.workouts.length === 0 && (
-        <div className="empty">
-          <p>Start with a common split, or add the days yourself.</p>
-          <div className="template-buttons">
-            {TEMPLATES.map((template) => (
-              <button
-                key={template.label}
-                type="button"
-                className="button button--ghost"
-                onClick={() =>
-                  update((d) => ({
-                    ...d,
-                    workouts: template.days.map((name) => ({ key: newKey(), name, exercises: [] })),
-                  }))
+      <div inert={busy}>
+        <header className="page-header">
+          <h1>{programId === null ? 'New program' : 'Edit program'}</h1>
+          {dirty && <span className="muted">Not saved</span>}
+          {programId !== null && draft.active && <span className="badge badge--active">Active</span>}
+          {programId !== null && !draft.active && !draft.archived && (
+            <button
+              type="button"
+              className="button button--ghost button--small page-header-action"
+              disabled={busy}
+              onClick={async () => {
+                setMessage(null)
+                try {
+                  await activateProgram(programId)
+                  // Not a change to the program, so the draft stays saved
+                  setDraft((d) => ({ ...d, active: true }))
+                } catch (err) {
+                  setMessage(err instanceof ApiError ? err.message : 'Could not make the program active. Try again.')
                 }
-              >
-                {template.label}
-              </button>
-            ))}
-          </div>
+              }}
+            >
+              Make active
+            </button>
+          )}
+        </header>
+
+        <div className="panel">
+          <label className="field">
+            <span>Name</span>
+            <input
+              value={draft.name}
+              maxLength={255}
+              placeholder="Push Pull Legs"
+              aria-invalid={err('name') ? true : undefined}
+              onChange={(e) => update((d) => ({ ...d, name: e.target.value }))}
+            />
+            {err('name') && <span className="field-error">{err('name')}</span>}
+          </label>
+          <label className="field">
+            <span>Description</span>
+            <textarea
+              rows={2}
+              maxLength={2000}
+              value={draft.description}
+              onChange={(e) => update((d) => ({ ...d, description: e.target.value }))}
+            />
+          </label>
+          {programId !== null && (
+            <label className="checkbox">
+              <input
+                type="checkbox"
+                checked={draft.archived}
+                onChange={(e) => update((d) => ({ ...d, archived: e.target.checked }))}
+              />
+              Archived (hidden from the program list)
+            </label>
+          )}
         </div>
-      )}
 
-      {draft.workouts.map((workout, wi) => {
-        const wp = `workouts[${wi}]`
-        const dayName = workout.name.trim() || `Day ${wi + 1}`
-        const isCollapsed = collapsed.has(workout.key)
-        const setCount = workout.exercises.reduce((total, e) => total + e.sets.length, 0)
-        const hasError = Object.keys(errors).some((path) => path.startsWith(`${wp}.`))
-        return (
-          <section
-            key={workout.key}
-            className={`program-day${isCollapsed ? ' program-day--collapsed' : ''}`}
-            style={{ '--day-color': dayColor(wi) } as CSSProperties}
-            aria-label={`Day ${wi + 1}: ${dayName}`}
-          >
-            <header className="day-header">
-              <span className="day-number" aria-hidden="true">{wi + 1}</span>
-              <div className="day-title">
-                <input
-                  className="day-name-input"
-                  aria-label={`Day ${wi + 1} name`}
-                  placeholder={['Push', 'Pull', 'Legs'][wi] ?? `Day ${wi + 1}`}
-                  maxLength={255}
-                  value={workout.name}
-                  aria-invalid={err(`${wp}.name`) ? true : undefined}
-                  onChange={(e) => updateWorkout(workout.key, (w) => ({ ...w, name: e.target.value }))}
-                />
-                <span className="day-summary">
-                  Day {wi + 1} · {workout.exercises.length} {workout.exercises.length === 1 ? 'exercise' : 'exercises'} · {setCount} {setCount === 1 ? 'set' : 'sets'}
-                  {hasError && isCollapsed && <span className="day-summary-error"> · Check this day</span>}
-                </span>
-              </div>
-              <button type="button" className="icon-button day-toggle" aria-expanded={!isCollapsed}
-                aria-label={isCollapsed ? `Show ${dayName}` : `Hide ${dayName}`}
-                onClick={() => toggleDay(workout.key)}>
-                <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                  strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M6 9l6 6 6-6" />
-                </svg>
-              </button>
-            </header>
-            {err(`${wp}.name`) && <p className="field-error day-error">{err(`${wp}.name`)}</p>}
+        <div className="section-heading">
+          <h2>Workout days</h2>
+          <p className="muted">Add a workout for each day. The program repeats these days in order.</p>
+        </div>
 
-            {!isCollapsed && (
-              <div className="day-body">
-                {workout.exercises.length === 0 && (
-                  <p className="day-empty">No exercises for {dayName} yet.</p>
-                )}
-
-                <ol className="program-exercises">
-                  {workout.exercises.map((exercise, ei) => {
-                    const ep = `${wp}.exercises[${ei}]`
-                    const rotates = exercise.alternates.length > 0
-                    return (
-                      <li key={exercise.key} className="program-exercise">
-                        <div className="program-exercise-header">
-                          <span className="exercise-number" aria-hidden="true">{ei + 1}</span>
-                          <h3 className="program-exercise-name">
-                            {rotates && <span className="variant-tag">A</span>}
-                            {exercise.exerciseName}
-                          </h3>
-                          <div className="toolbar">
-                            <button type="button" className="icon-button" aria-label={`Move ${exercise.exerciseName} up`} disabled={ei === 0}
-                              onClick={() => updateWorkout(workout.key, (w) => ({ ...w, exercises: move(w.exercises, ei, -1) }))}>↑</button>
-                            <button type="button" className="icon-button" aria-label={`Move ${exercise.exerciseName} down`} disabled={ei === workout.exercises.length - 1}
-                              onClick={() => updateWorkout(workout.key, (w) => ({ ...w, exercises: move(w.exercises, ei, 1) }))}>↓</button>
-                            <button type="button" className="icon-button" aria-label={rotates ? `Remove ${exercise.exerciseName} and its alternates` : `Remove ${exercise.exerciseName}`}
-                              onClick={() => updateWorkout(workout.key, (w) => ({ ...w, exercises: w.exercises.filter((e) => e.key !== exercise.key) }))}>×</button>
-                          </div>
-                        </div>
-                        {err(`${ep}.exerciseId`) && <p className="field-error">{err(`${ep}.exerciseId`)}</p>}
-                        {renderPlan(workout.key, exercise, ep)}
-
-                        {exercise.alternates.map((alternate, ai) => {
-                          const ap = `${ep}.alternates[${ai}]`
-                          return (
-                            <div key={alternate.key} className="program-alternate">
-                              <div className="program-exercise-header">
-                                <h4 className="program-exercise-name">
-                                  <span className="variant-tag">{VARIANT_LETTERS[ai + 1]}</span>
-                                  {alternate.exerciseName}
-                                </h4>
-                                <button type="button" className="icon-button" aria-label={`Remove alternate ${alternate.exerciseName}`}
-                                  onClick={() => updateExercise(workout.key, exercise.key, (e) => ({ ...e, alternates: e.alternates.filter((a) => a.key !== alternate.key) }))}>×</button>
-                              </div>
-                              {err(`${ap}.exerciseId`) && <p className="field-error">{err(`${ap}.exerciseId`)}</p>}
-                              {renderPlan(workout.key, alternate, ap)}
-                            </div>
-                          )
-                        })}
-
-                        {(rotates || exercise.alternates.length + 1 < MAX_VARIANTS) && (
-                          <div className="alternate-footer">
-                            {rotates && (
-                              <p className="muted">
-                                Each session of this day uses the next one: {VARIANT_LETTERS.slice(0, exercise.alternates.length + 1).join(' → ')} → A.
-                              </p>
-                            )}
-                            {exercise.alternates.length + 1 < MAX_VARIANTS && (
-                              <button type="button" className="link-button day-link"
-                                onClick={() => setPickerFor({ workout: workout.key, slot: exercise.key })}>
-                                + Add alternate ({VARIANT_LETTERS[exercise.alternates.length + 1]})
-                              </button>
-                            )}
-                          </div>
-                        )}
-                      </li>
-                    )
-                  })}
-                </ol>
-
-                <button type="button" className="button day-add-exercise" disabled={workout.exercises.length >= 30}
-                  onClick={() => setPickerFor({ workout: workout.key })}>
-                  + Add exercise to {dayName}
+        {draft.workouts.length === 0 && (
+          <div className="empty">
+            <p>Start with a common split, or add the days yourself.</p>
+            <div className="template-buttons">
+              {TEMPLATES.map((template) => (
+                <button
+                  key={template.label}
+                  type="button"
+                  className="button button--ghost"
+                  onClick={() =>
+                    update((d) => ({
+                      ...d,
+                      workouts: template.days.map((name) => ({ key: newKey(), name, exercises: [] })),
+                    }))
+                  }
+                >
+                  {template.label}
                 </button>
+              ))}
+            </div>
+          </div>
+        )}
 
-                <div className="day-footer">
-                  <div className="toolbar day-move">
-                    <button type="button" className="icon-button" aria-label={`Move ${dayName} up`} disabled={wi === 0}
-                      onClick={() => update((d) => ({ ...d, workouts: move(d.workouts, wi, -1) }))}>↑</button>
-                    <button type="button" className="icon-button" aria-label={`Move ${dayName} down`} disabled={wi === draft.workouts.length - 1}
-                      onClick={() => update((d) => ({ ...d, workouts: move(d.workouts, wi, 1) }))}>↓</button>
-                  </div>
-                  <button type="button" className="link-button day-remove"
-                    onClick={() => {
-                      if (workout.exercises.length > 0 && !window.confirm(`Remove ${dayName} and its ${workout.exercises.length} exercises?`)) return
-                      update((d) => ({ ...d, workouts: d.workouts.filter((w) => w.key !== workout.key) }))
-                    }}>
-                    Remove day
-                  </button>
-                  {programId !== null && (
-                    <button type="button" className="button button--primary button--small day-start" disabled={busy}
-                      onClick={() => start(wi)}>
-                      Start workout
-                    </button>
-                  )}
+        {draft.workouts.map((workout, wi) => {
+          const wp = `workouts[${wi}]`
+          const dayName = workout.name.trim() || `Day ${wi + 1}`
+          const isCollapsed = collapsed.has(workout.key)
+          const setCount = workout.exercises.reduce((total, e) => total + e.sets.length, 0)
+          const hasError = Object.keys(errors).some((path) => path.startsWith(`${wp}.`))
+          return (
+            <section
+              key={workout.key}
+              className={`program-day${isCollapsed ? ' program-day--collapsed' : ''}`}
+              style={{ '--day-color': dayColor(wi) } as CSSProperties}
+              aria-label={`Day ${wi + 1}: ${dayName}`}
+            >
+              <header className="day-header">
+                <span className="day-number" aria-hidden="true">
+                  {wi + 1}
+                </span>
+                <div className="day-title">
+                  <input
+                    className="day-name-input"
+                    aria-label={`Day ${wi + 1} name`}
+                    placeholder={['Push', 'Pull', 'Legs'][wi] ?? `Day ${wi + 1}`}
+                    maxLength={255}
+                    value={workout.name}
+                    aria-invalid={err(`${wp}.name`) ? true : undefined}
+                    onChange={(e) => updateWorkout(workout.key, (w) => ({ ...w, name: e.target.value }))}
+                  />
+                  <span className="day-summary">
+                    Day {wi + 1} · {workout.exercises.length} {workout.exercises.length === 1 ? 'exercise' : 'exercises'} · {setCount}{' '}
+                    {setCount === 1 ? 'set' : 'sets'}
+                    {hasError && isCollapsed && <span className="day-summary-error"> · Check this day</span>}
+                  </span>
                 </div>
-              </div>
-            )}
-          </section>
-        )
-      })}
+                <button
+                  type="button"
+                  className="icon-button day-toggle"
+                  aria-expanded={!isCollapsed}
+                  aria-label={isCollapsed ? `Show ${dayName}` : `Hide ${dayName}`}
+                  onClick={() => toggleDay(workout.key)}
+                >
+                  <svg
+                    aria-hidden="true"
+                    width="18"
+                    height="18"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.5"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <path d="M6 9l6 6 6-6" />
+                  </svg>
+                </button>
+              </header>
+              {err(`${wp}.name`) && <p className="field-error day-error">{err(`${wp}.name`)}</p>}
 
-      <button type="button" className="button button--ghost add-workout" disabled={draft.workouts.length >= 14}
-        onClick={() => update((d) => ({ ...d, workouts: [...d.workouts, { key: newKey(), name: '', exercises: [] }] }))}>
-        Add workout day
-      </button>
+              {!isCollapsed && (
+                <div className="day-body">
+                  {workout.exercises.length === 0 && <p className="day-empty">No exercises for {dayName} yet.</p>}
 
+                  <ol className="program-exercises">
+                    {workout.exercises.map((exercise, ei) => {
+                      const ep = `${wp}.exercises[${ei}]`
+                      const rotates = exercise.alternates.length > 0
+                      return (
+                        <li key={exercise.key} className="program-exercise">
+                          <div className="program-exercise-header">
+                            <span className="exercise-number" aria-hidden="true">
+                              {ei + 1}
+                            </span>
+                            <h3 className="program-exercise-name">
+                              {rotates && <span className="variant-tag">A</span>}
+                              {exercise.exerciseName}
+                            </h3>
+                            <div className="toolbar">
+                              <button
+                                type="button"
+                                className="icon-button"
+                                aria-label={`Move ${exercise.exerciseName} up`}
+                                disabled={ei === 0}
+                                onClick={() => updateWorkout(workout.key, (w) => ({ ...w, exercises: move(w.exercises, ei, -1) }))}
+                              >
+                                ↑
+                              </button>
+                              <button
+                                type="button"
+                                className="icon-button"
+                                aria-label={`Move ${exercise.exerciseName} down`}
+                                disabled={ei === workout.exercises.length - 1}
+                                onClick={() => updateWorkout(workout.key, (w) => ({ ...w, exercises: move(w.exercises, ei, 1) }))}
+                              >
+                                ↓
+                              </button>
+                              <button
+                                type="button"
+                                className="icon-button"
+                                aria-label={
+                                  rotates ? `Remove ${exercise.exerciseName} and its alternates` : `Remove ${exercise.exerciseName}`
+                                }
+                                onClick={() =>
+                                  updateWorkout(workout.key, (w) => ({
+                                    ...w,
+                                    exercises: w.exercises.filter((e) => e.key !== exercise.key),
+                                  }))
+                                }
+                              >
+                                ×
+                              </button>
+                            </div>
+                          </div>
+                          {err(`${ep}.exerciseId`) && <p className="field-error">{err(`${ep}.exerciseId`)}</p>}
+                          {ei > 0 && workout.exercises[ei - 1].supersetNext && (
+                            <p className="pair-label">Superset · Continue from {workout.exercises[ei - 1].exerciseName}</p>
+                          )}
+                          {renderPlan(workout.key, exercise, ep)}
+                          {ei + 1 < workout.exercises.length && (
+                            <button
+                              type="button"
+                              className="chip"
+                              aria-pressed={exercise.supersetNext}
+                              onClick={() =>
+                                updateExercise(workout.key, exercise.key, (e) => ({ ...e, supersetNext: !e.supersetNext }))
+                              }
+                            >
+                              {exercise.supersetNext ? 'Unlink superset' : 'Superset with'} · {workout.exercises[ei + 1].exerciseName}
+                            </button>
+                          )}
+
+                          {exercise.alternates.map((alternate, ai) => {
+                            const ap = `${ep}.alternates[${ai}]`
+                            return (
+                              <div key={alternate.key} className="program-alternate">
+                                <div className="program-exercise-header">
+                                  <h4 className="program-exercise-name">
+                                    <span className="variant-tag">{VARIANT_LETTERS[ai + 1]}</span>
+                                    {alternate.exerciseName}
+                                  </h4>
+                                  <button
+                                    type="button"
+                                    className="icon-button"
+                                    aria-label={`Remove alternate ${alternate.exerciseName}`}
+                                    onClick={() =>
+                                      updateExercise(workout.key, exercise.key, (e) => ({
+                                        ...e,
+                                        alternates: e.alternates.filter((a) => a.key !== alternate.key),
+                                      }))
+                                    }
+                                  >
+                                    ×
+                                  </button>
+                                </div>
+                                {err(`${ap}.exerciseId`) && <p className="field-error">{err(`${ap}.exerciseId`)}</p>}
+                                {renderPlan(workout.key, alternate, ap)}
+                              </div>
+                            )
+                          })}
+
+                          {(rotates || exercise.alternates.length + 1 < MAX_VARIANTS) && (
+                            <div className="alternate-footer">
+                              {rotates && (
+                                <p className="muted">
+                                  Each session of this day uses the next one:{' '}
+                                  {VARIANT_LETTERS.slice(0, exercise.alternates.length + 1).join(' → ')} → A.
+                                </p>
+                              )}
+                              {exercise.alternates.length + 1 < MAX_VARIANTS && (
+                                <button
+                                  type="button"
+                                  className="link-button day-link"
+                                  onClick={() => setPickerFor({ workout: workout.key, slot: exercise.key })}
+                                >
+                                  + Add alternate ({VARIANT_LETTERS[exercise.alternates.length + 1]})
+                                </button>
+                              )}
+                            </div>
+                          )}
+                        </li>
+                      )
+                    })}
+                  </ol>
+
+                  <button
+                    type="button"
+                    className="button day-add-exercise"
+                    disabled={workout.exercises.length >= 30}
+                    onClick={() => setPickerFor({ workout: workout.key })}
+                  >
+                    + Add exercise to {dayName}
+                  </button>
+
+                  <div className="day-footer">
+                    <div className="toolbar day-move">
+                      <button
+                        type="button"
+                        className="icon-button"
+                        aria-label={`Move ${dayName} up`}
+                        disabled={wi === 0}
+                        onClick={() => update((d) => ({ ...d, workouts: move(d.workouts, wi, -1) }))}
+                      >
+                        ↑
+                      </button>
+                      <button
+                        type="button"
+                        className="icon-button"
+                        aria-label={`Move ${dayName} down`}
+                        disabled={wi === draft.workouts.length - 1}
+                        onClick={() => update((d) => ({ ...d, workouts: move(d.workouts, wi, 1) }))}
+                      >
+                        ↓
+                      </button>
+                    </div>
+                    <button
+                      type="button"
+                      className="link-button day-remove"
+                      onClick={() => {
+                        if (
+                          workout.exercises.length > 0 &&
+                          !window.confirm(`Remove ${dayName} and its ${workout.exercises.length} exercises?`)
+                        )
+                          return
+                        update((d) => ({ ...d, workouts: d.workouts.filter((w) => w.key !== workout.key) }))
+                      }}
+                    >
+                      Remove day
+                    </button>
+                    {programId !== null && (
+                      <button
+                        type="button"
+                        className="button button--primary button--small day-start"
+                        disabled={busy}
+                        onClick={() => start(wi)}
+                      >
+                        Start workout
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+            </section>
+          )
+        })}
+
+        <button
+          type="button"
+          className="button button--ghost add-workout"
+          disabled={draft.workouts.length >= 14}
+          onClick={() => update((d) => ({ ...d, workouts: [...d.workouts, { key: newKey(), name: '', exercises: [] }] }))}
+        >
+          Add workout day
+        </button>
+      </div>
       <div className="save-bar">
-        {message && <p className="form-error" role="alert">{message}</p>}
+        {message && (
+          <p className="form-error" role="alert">
+            {message}
+          </p>
+        )}
         <div className="save-bar-actions">
           {programId !== null && (
             <button type="button" className="button button--danger" onClick={remove} disabled={busy}>

@@ -16,6 +16,7 @@ export interface ProgramSummary {
 export interface ProgramSet {
   id: number
   position: number
+  dropSet: boolean
   targetReps: number | null
   targetKg: number | null
 }
@@ -25,6 +26,7 @@ export interface ProgramExercise {
   exerciseId: number
   exerciseName: string
   position: number
+  supersetNext: boolean
   restSeconds: number | null
   notes: string | null
   sets: ProgramSet[]
@@ -70,9 +72,10 @@ export interface ProgramInput {
 export interface ProgramExerciseInput {
   id?: number
   exerciseId: number
+  supersetNext: boolean
   restSeconds: number | null
   notes: string | null
-  sets: { id?: number; targetReps: number | null; targetKg: number | null }[]
+  sets: { id?: number; dropSet: boolean; targetReps: number | null; targetKg: number | null }[]
 }
 
 export function fetchPrograms(signal?: AbortSignal): Promise<ProgramSummary[]> {

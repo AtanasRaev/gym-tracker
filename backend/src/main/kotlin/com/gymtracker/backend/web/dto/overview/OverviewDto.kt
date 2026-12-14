@@ -42,4 +42,4 @@ data class OverviewVariantSlotDto(
     val variants: List<OverviewVariantDto>
 )
 
-data class OverviewVariantDto(val id: Long, val exerciseName: String)
+data class OverviewVariantDto(val id: Long, val exerciseId: Long, val exerciseName: String)

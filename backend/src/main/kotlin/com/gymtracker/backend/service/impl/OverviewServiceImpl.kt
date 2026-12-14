@@ -29,10 +29,9 @@ class OverviewServiceImpl(
         val user = userRepository.requireByEmail(email)
         return OverviewDto(
             activeProgram = programRepository.findFirstByUserIdAndActiveIsTrue(user.id)?.let { toProgram(it, user.id) },
-            inProgress = sessionRepository.findFirstByUserIdAndFinishedAtIsNullOrderByStartedAtDesc(user.id)?.toSummaryDto(),
+            inProgress = sessionRepository.summaries(user.id, true, PageRequest.of(0, 1)).firstOrNull(),
             recentSessions = sessionRepository
-                .findByUserIdOrderByStartedAtDesc(user.id, PageRequest.of(0, RECENT_SESSIONS))
-                .map { it.toSummaryDto() },
+                .summaries(user.id, false, PageRequest.of(0, RECENT_SESSIONS)),
             programCount = programRepository.countByUserId(user.id)
         )
     }
@@ -63,7 +62,7 @@ class OverviewServiceImpl(
                     variantSlots = w.exercises.filter { it.alternates.isNotEmpty() }.map { slot ->
                         OverviewVariantSlotDto(
                             id = slot.id!!,
-                            variants = slot.variants.map { OverviewVariantDto(it.id!!, it.exercise.name) }
+                            variants = slot.variants.map { OverviewVariantDto(it.id!!, it.exercise.id!!, it.exercise.name) }
                         )
                     }
                 )

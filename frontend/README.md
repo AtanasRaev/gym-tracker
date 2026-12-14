@@ -1,3 +1,16 @@
+# Workout checks
+
+Use Node.js 24 in the `frontend` directory.
+
+1. Run `npm ci`.
+2. Run `npx playwright install chromium`.
+3. Run `npm run lint`.
+4. Run `npm test`.
+
+The tests build the app and start a local preview server.
+Chromium uses simulated API responses for these tests.
+See the [server instructions](../deploy/README.md#rest-alerts) to check rest alerts on a device.
+
 # React + TypeScript + Vite
 
 This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.

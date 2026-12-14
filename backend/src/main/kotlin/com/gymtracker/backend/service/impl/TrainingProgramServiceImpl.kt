@@ -129,6 +129,9 @@ class TrainingProgramServiceImpl(
         exercises: Map<Long, Exercise>
     ) {
         workout.name = request.name!!.trim()
+        if (request.exercises.lastOrNull()?.supersetNext == true) {
+            throw FieldException(HttpStatus.BAD_REQUEST, "$path.exercises", "A superset needs another exercise.")
+        }
         workout.position = position
         syncChildren(
             current = workout.exercises,
@@ -151,6 +154,7 @@ class TrainingProgramServiceImpl(
     ) {
         programExercise.exercise = exercises.getValue(request.exerciseId!!)
         programExercise.position = position
+        programExercise.supersetNext = request.supersetNext
         programExercise.restSeconds = request.restSeconds
         programExercise.notes = request.notes?.trim()?.ifEmpty { null }
         syncChildren(
@@ -184,6 +188,7 @@ class TrainingProgramServiceImpl(
 
     private fun applySet(set: ProgramSet, request: ProgramSetRequestDto, position: Int) {
         set.position = position
+        set.dropSet = position > 0 && request.dropSet
         set.targetReps = request.targetReps
         set.targetKg = request.targetKg
     }
@@ -263,10 +268,11 @@ class TrainingProgramServiceImpl(
         exerciseId = exercise.id!!,
         exerciseName = exercise.name,
         position = position,
+        supersetNext = supersetNext,
         restSeconds = restSeconds,
         notes = notes,
         sets = sets.map { s ->
-            ProgramSetResponseDto(id = s.id!!, position = s.position, targetReps = s.targetReps, targetKg = s.targetKg)
+            ProgramSetResponseDto(dropSet = s.dropSet, id = s.id!!, position = s.position, targetReps = s.targetReps, targetKg = s.targetKg)
         },
         alternates = alternates.map { it.toResponseDto(settings) },
         settings = settings[exercise.id!!].orEmpty()

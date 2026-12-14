@@ -29,7 +29,7 @@ export function formatDaysAgo(iso: string, now: Date = new Date()): string {
 
 /** "5 × 97.5 kg". */
 export function formatSet(reps: number, kg: number): string {
-  return `${reps} × ${kg} kg`
+  return kg === 0 ? `${reps} × BW` : `${reps} × ${kg} kg`
 }
 
 /** A form value to a number: empty text gives null. */
