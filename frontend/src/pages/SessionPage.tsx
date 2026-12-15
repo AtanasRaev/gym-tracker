@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Image as ImageIcon } from 'lucide-react'
 import { useBlocker, useNavigate, useParams } from 'react-router'
 import { useAuth } from '../auth/AuthContext'
 import { ApiError, type FieldErrors } from '../api/auth'
-import type { Exercise } from '../api/exercises'
+import { thumbnailUrl, type Exercise } from '../api/exercises'
 import { deleteSession, fetchSession, finishSession, updateSession, type Session } from '../api/sessions'
 import type { ExerciseSetting } from '../api/settings'
 import { useRestTimer } from '../components/useRestTimer'
@@ -16,6 +17,7 @@ import { formatDate, formatDateTime, formatSet, newKey, toNumber, toText } from 
 import { mergeSaved, toDraft, toInput, type Draft, type DraftExercise, type DraftSet } from './sessionDraft'
 
 const SAVE_DELAY_MS = 800
+const imagePreference = 'gym-tracker-workout-images'
 
 function withoutKey(record: Record<string, string>, key: string): Record<string, string> {
   if (!(key in record)) return record
@@ -41,6 +43,13 @@ function SessionEditor({ sessionId }: { sessionId: number }) {
   const navigate = useNavigate()
   const restTimer = useRestTimer()
   const [viewed, setViewed] = useState<Record<number, string>>({})
+  const [showImages, setShowImages] = useState(() => {
+    try {
+      return localStorage.getItem(imagePreference) === 'on'
+    } catch {
+      return false
+    }
+  })
   const [toPlan, setToPlan] = useState<string[]>([])
   const { beforeSignOutRef } = useAuth()
   const deleting = useRef(false)
@@ -209,6 +218,7 @@ function SessionEditor({ sessionId }: { sessionId: number }) {
       key: newKey(),
       exerciseId: exercise.id,
       exerciseName: exercise.name,
+      imageUrls: exercise.imageUrls,
       variant: null,
       added: true,
       selected: true,
@@ -226,6 +236,16 @@ function SessionEditor({ sessionId }: { sessionId: number }) {
         : [...d.exercises, added],
     }))
     setPicker(null)
+  }
+
+  function toggleImages() {
+    const show = !showImages
+    setShowImages(show)
+    try {
+      localStorage.setItem(imagePreference, show ? 'on' : 'off')
+    } catch {
+      /* Keep the choice for this workout when storage is unavailable. */
+    }
   }
 
   function settingsSaved(exerciseId: number, settings: ExerciseSetting[]) {
@@ -292,6 +312,7 @@ function SessionEditor({ sessionId }: { sessionId: number }) {
   // Looking at a completed variation must not change the next workout's rotation.
   const visible = (e: DraftExercise) => (session.finishedAt && e.slotId && viewed[e.slotId] ? e.key === viewed[e.slotId] : e.selected)
   const slots = draft.exercises.filter(visible)
+  const skipped = slots.filter((exercise) => exercise.sets.every((set) => !set.completed && !set.reps.trim() && !set.kg.trim()))
   const logged = draft.exercises.flatMap((e) => e.sets).filter((s) => s.completed)
   const volume = logged.reduce((total, set) => total + (toNumber(set.kg) ?? 0) * (toNumber(set.reps) ?? 0), 0)
   const status = saving ? 'Saving…' : saveError ? null : unsaved ? 'Not saved' : 'Saved'
@@ -316,6 +337,12 @@ function SessionEditor({ sessionId }: { sessionId: number }) {
             <strong>{logged.length} sets</strong>
             <strong>{volume.toLocaleString()} kg</strong>
             <span>BW = bodyweight</span>
+            {draft.exercises.some((exercise) => exercise.imageUrls.length > 0) && (
+              <button type="button" className="chip workout-images-toggle" onClick={toggleImages}>
+                <ImageIcon size={16} aria-hidden="true" />
+                {showImages ? 'Hide images' : 'Show images'}
+              </button>
+            )}
           </div>
         </header>
 
@@ -388,6 +415,20 @@ function SessionEditor({ sessionId }: { sessionId: number }) {
                   ×
                 </button>
               </div>
+
+              {showImages && exercise.imageUrls.length > 0 && (
+                <div className="workout-exercise-images">
+                  {exercise.imageUrls.map((url, index) => (
+                    <img
+                      key={url}
+                      src={thumbnailUrl(url, 480, false)}
+                      alt={`${exercise.exerciseName}, image ${index + 1} of ${exercise.imageUrls.length}`}
+                      loading="lazy"
+                      decoding="async"
+                    />
+                  ))}
+                </div>
+              )}
 
               <SupersetButton
                 name={exercise.exerciseName}
@@ -611,7 +652,15 @@ function SessionEditor({ sessionId }: { sessionId: number }) {
           </div>
         )}
         {review ? (
-          <div role="group" aria-label="Review sets">
+          <div role="group" aria-label="Review workout">
+            {skipped.length > 0 && (
+              <div role="alert">
+                <p>You skipped {skipped.length === 1 ? 'this exercise' : 'these exercises'}. Finish the workout anyway?</p>
+                <ul>
+                  {skipped.map((exercise) => <li key={exercise.key}>{exercise.exerciseName}</li>)}
+                </ul>
+              </div>
+            )}
             {additions.length > 0 && (
               <fieldset>
                 <legend>Add to this program workout?</legend>
@@ -648,7 +697,7 @@ function SessionEditor({ sessionId }: { sessionId: number }) {
                 </button>
               )}
               <button className="button button--ghost" onClick={() => void finish()}>
-                {unchecked.length ? 'Keep unchecked' : 'Confirm finish'}
+                {unchecked.length ? 'Keep unchecked' : skipped.length ? 'Finish anyway' : 'Confirm finish'}
               </button>
               <button className="link-button" onClick={() => setReview(false)}>
                 Cancel
@@ -672,7 +721,7 @@ function SessionEditor({ sessionId }: { sessionId: number }) {
               <button
                 type="button"
                 className="button button--primary"
-                onClick={() => (unchecked.length || additions.length ? setReview(true) : void finish())}
+                onClick={() => (skipped.length || unchecked.length || additions.length ? setReview(true) : void finish())}
                 disabled={busy}
               >
                 Finish workout

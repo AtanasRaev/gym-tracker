@@ -260,6 +260,7 @@ class WorkoutSessionServiceImpl(
                     id = e.id!!,
                     exerciseId = exerciseId,
                     exerciseName = e.exercise.name,
+                    imageUrls = e.exercise.images.map { it.url },
                     position = e.position,
                     variant = e.variant,
                     slotId = e.slotId,
