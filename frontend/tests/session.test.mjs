@@ -135,8 +135,8 @@ test('Delete waits for a pending write and cancels queued edits', async (t) => {
   await kg.fill('15')
   await saving
   await kg.fill('25')
-  page.once('dialog', (dialog) => dialog.accept())
   await button('Delete').click()
+  await button('Delete workout').click()
   gate.resolve()
   await page.waitForURL('/sessions')
   assert.deepEqual(api.events, ['put', 'saved', 'delete'])
@@ -302,3 +302,41 @@ for (const program of [false, true]) {
     else assert.equal(exercises.at(-1).sets[0].kg, 5)
   })
 }
+
+test('Back and Continue keep workout controls usable when browser prompts are suppressed', async (t) => {
+  const { page, api, button, kg } = await workout(t)
+  let started = false
+  await page.addInitScript(() => { window.confirm = () => false })
+  await page.route('**/api/overview', (route) => route.fulfill({ json: {
+    activeProgram: { id: 1, name: 'Strength', nextWorkoutId: 2, workouts: [{ id: 2, name: 'Push', exerciseCount: 1 }] },
+    programCount: 1, recentSessions: [],
+    inProgress: started ? { ...api.session, completedSetCount: 0 } : null,
+  } }))
+  await page.route('**/api/sessions', (route) => {
+    if (route.request().method() !== 'POST') return route.fallback()
+    started = true
+    return route.fulfill({ json: api.session })
+  })
+  await page.goto('/')
+  await button('Start Push').first().click()
+  await kg.waitFor()
+  await page.goBack()
+  await page.getByRole('link', { name: 'Continue' }).click()
+  await button('Delete').click()
+  await button('Cancel').click()
+  assert.deepEqual(api.events, [])
+  await button('Add set').click()
+  await page.getByLabel('Set 2 reps').waitFor()
+  await button('Rest for Press, 00:00').click()
+  await button('Cancel').click()
+  await button('Remove Press').click()
+  await page.keyboard.press('Escape')
+  assert.equal(await kg.inputValue(), '5')
+  await button('Remove Press').click()
+  await button('Remove exercise').click()
+  await page.getByText('Add an exercise to start logging.').waitFor()
+  await button('Delete').click()
+  await button('Delete workout').click()
+  await page.waitForURL('/sessions')
+  assert.equal(api.events.filter((e) => e === 'delete').length, 1)
+})
