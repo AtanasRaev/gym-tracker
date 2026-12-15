@@ -29,12 +29,56 @@ function readTimer(key: string): Timer | null {
   }
 }
 
+function prepareAudio(audio: AudioContext | null) {
+  try {
+    audio ??= new AudioContext()
+    if (audio.state !== 'running') void audio.resume().catch(() => {})
+    return audio
+  } catch {
+    return null
+  }
+}
+
+function playRestSound(audio: AudioContext | null) {
+  if (audio?.state !== 'running') return
+
+  const start = audio.currentTime
+  const beepDuration = 0.25
+  const lastBeepStart = start + 2
+  const tone = audio.createOscillator()
+  const volume = audio.createGain()
+  tone.frequency.value = 880
+  for (const beepStart of [start, start + 1, lastBeepStart]) {
+    volume.gain.setValueAtTime(0, beepStart)
+    volume.gain.linearRampToValueAtTime(0.2, beepStart + 0.02)
+    volume.gain.linearRampToValueAtTime(0, beepStart + beepDuration)
+  }
+  tone.connect(volume).connect(audio.destination)
+  tone.onended = () => {
+    tone.disconnect()
+    volume.disconnect()
+  }
+  tone.start(start)
+  tone.stop(lastBeepStart + beepDuration)
+  return tone
+}
+
 export function RestProvider({ userId, children }: { userId: string; children: ReactNode }) {
   const key = 'rest-' + userId
   const [timer, setTimer] = useState<Timer | null>(() => readTimer(key))
   const [access, setAccess] = useState(permission)
   const [remaining, setRemaining] = useState(0)
+  const [soundPlaying, setSoundPlaying] = useState(false)
   const notified = useRef<number | null>(null)
+  const audio = useRef<AudioContext | null>(null)
+  const activeSound = useRef<{ sessionId: number; tone: OscillatorNode } | null>(null)
+
+  useEffect(() => () => {
+    const context = audio.current
+    audio.current = null
+    activeSound.current = null
+    void context?.close().catch(() => {})
+  }, [])
 
   useEffect(() => {
     try {
@@ -44,12 +88,20 @@ export function RestProvider({ userId, children }: { userId: string; children: R
       /* The timer also works without storage. */
     }
     if (!timer) return
+
+    // A timer restored after reload can enable sound on the next click.
+    const enableSound = () => {
+      audio.current = prepareAudio(audio.current)
+    }
+    if (!audio.current) document.addEventListener('click', enableSound, { once: true, capture: true })
+
     let interval: number | undefined
     const tick = () => {
       const seconds = Math.max(0, Math.ceil((timer.end - Date.now()) / 1000))
       setRemaining(seconds)
       if (!seconds) {
         window.clearInterval(interval)
+        document.removeEventListener('click', enableSound, true)
         if (notified.current === timer.end) return
         try {
           sessionStorage.removeItem(key)
@@ -59,6 +111,16 @@ export function RestProvider({ userId, children }: { userId: string; children: R
         notified.current = timer.end
         navigator.vibrate?.([150, 100, 150])
         void notify(timer.sessionId).catch(() => setAccess('unsupported'))
+        const tone = playRestSound(audio.current)
+        if (tone) {
+          activeSound.current = { sessionId: timer.sessionId, tone }
+          setSoundPlaying(true)
+          tone.addEventListener('ended', () => {
+            if (activeSound.current?.tone !== tone) return
+            activeSound.current = null
+            setSoundPlaying(false)
+          }, { once: true })
+        }
       }
     }
     interval = window.setInterval(tick, 500)
@@ -67,16 +129,29 @@ export function RestProvider({ userId, children }: { userId: string; children: R
     return () => {
       clearInterval(interval)
       document.removeEventListener('visibilitychange', tick)
+      document.removeEventListener('click', enableSound, true)
     }
   }, [timer, key])
 
+  function stopSound() {
+    const sound = activeSound.current
+    if (!sound) return
+
+    activeSound.current = null
+    sound.tone.stop()
+    setSoundPlaying(false)
+  }
+
   function start(sessionId: number, seconds: number) {
+    stopSound()
+    audio.current = prepareAudio(audio.current)
     setRemaining(seconds)
     setAccess(permission())
     setTimer({ sessionId, end: Date.now() + seconds * 1000 })
   }
 
   function stop(sessionId: number) {
+    if (activeSound.current?.sessionId === sessionId) stopSound()
     setTimer((current) => (current?.sessionId === sessionId ? null : current))
   }
 
@@ -93,6 +168,9 @@ export function RestProvider({ userId, children }: { userId: string; children: R
               <strong role="status">Rest complete</strong>
             )}
             <span className="spacer" />
+            {soundPlaying && (
+              <button className="chip" onClick={stopSound}>Stop sound</button>
+            )}
             <button className="chip" onClick={() => start(timer.sessionId, remaining + 15)}>
               +15 s
             </button>

@@ -2088,7 +2088,7 @@ button.chip:disabled { opacity: .5 }
 .previous-cell { white-space: normal; font-size: .8rem; min-width: 72px }
 .rest-controls { align-items: flex-end; justify-content: space-between; padding-top: 12px; border-top: 1px solid var(--border) }
 .rest-timer { position: sticky; z-index: 8; top: 0; background: #26321e; border-bottom: 1px solid #5b733c; padding: 12px max(16px, calc((100% - 720px)/2)); color: var(--accent) }
-.rest-timer .toolbar { align-items: center; gap: 10px }
+.rest-timer .toolbar { align-items: center; flex-wrap: wrap; gap: 10px }
 .rest-timer strong { font-size: 1.2rem }
 .rest-timer small { display: block; margin-top: 6px }
 .save-bar { z-index: 5; max-height: 72dvh; overflow-y: auto; background: #101214f7; border-top: 1px solid #393d42; padding-block: 14px }

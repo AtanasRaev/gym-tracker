@@ -176,6 +176,54 @@ test('Rest continues after reload and has an in-app alert on HTTP', async (t) =>
   assert.equal(await page.locator('.rest-timer').count(), 0)
 })
 
+test('Rest plays three beeps on HTTP and can stop the sound early', async (t) => {
+  const { page, button } = await workout(t)
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'isSecureContext', { value: false })
+    window.restBeepCount = 0
+    window.restSoundStopped = false
+    const ramp = AudioParam.prototype.linearRampToValueAtTime
+    AudioParam.prototype.linearRampToValueAtTime = function (value, time) {
+      if (value > 0) window.restBeepCount++
+      return ramp.call(this, value, time)
+    }
+    const stop = OscillatorNode.prototype.stop
+    OscillatorNode.prototype.stop = function (...args) {
+      stop.apply(this, args)
+      if (!args.length) window.restSoundStopped = true
+    }
+  })
+  await page.reload()
+  await page.clock.install()
+  await button('Rest for Press, 00:00').click()
+  await page.getByRole('spinbutton', { name: 'Seconds' }).getByText('05', { exact: true }).click()
+  await page.getByRole('dialog').getByText('Done').click()
+
+  await button('Start rest').click()
+  await button('Stop').click()
+  await page.clock.fastForward(6000)
+  assert.equal(await page.evaluate(() => window.restBeepCount), 0)
+
+  await button('Start rest').click()
+  assert.equal(await page.evaluate(() => window.restBeepCount), 0)
+  await page.clock.fastForward(6000)
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+  await button('Stop sound').click()
+  await page.getByText('Rest complete').waitFor()
+  await button('Stop sound').waitFor({ state: 'hidden' })
+  assert.deepEqual(await page.evaluate(() => [window.restBeepCount, window.restSoundStopped]), [3, true])
+
+  await button('Dismiss').click()
+  await button('Start rest').click()
+  await page.reload()
+  await page.getByRole('timer').click()
+  await page.clock.fastForward(6000)
+  await page.getByText('Rest complete').waitFor()
+  await button('Stop sound').waitFor()
+  await button('Stop sound').waitFor({ state: 'hidden' })
+  assert.deepEqual(await page.evaluate(() => [window.restBeepCount, window.restSoundStopped]), [3, false])
+})
+
 test('Viewing another variation in History does not change rotation', async (t) => {
   const { page, api, button } = await workout(t, true)
   const original = api.session.exercises[0]
