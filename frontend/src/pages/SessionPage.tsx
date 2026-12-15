@@ -6,6 +6,9 @@ import type { Exercise } from '../api/exercises'
 import { deleteSession, fetchSession, finishSession, updateSession, type Session } from '../api/sessions'
 import type { ExerciseSetting } from '../api/settings'
 import { useRestTimer } from '../components/useRestTimer'
+import SupersetButton from '../components/SupersetButton'
+import { insertPartner, sameSlot } from './superset'
+import RestPicker from '../components/RestPicker'
 import ExercisePicker from '../components/ExercisePicker'
 import SettingsEditor from '../components/SettingsEditor'
 import { formatDate, formatDateTime, formatSet, newKey, toNumber, toText } from '../format'
@@ -53,7 +56,7 @@ function SessionEditor({ sessionId }: { sessionId: number }) {
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({})
   const [rowErrors, setRowErrors] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
-  const [pickerOpen, setPickerOpen] = useState(false)
+  const [picker, setPicker] = useState<{ pairWith?: string } | null>(null)
 
   const pending = useRef<Promise<boolean> | null>(null)
   const persisted = useRef(0)
@@ -200,27 +203,27 @@ function SessionEditor({ sessionId }: { sessionId: number }) {
 
   function addExercise(exercise: Exercise) {
     // The backend sends the last time and the settings with the next save
+    const added: DraftExercise = {
+      key: newKey(),
+      exerciseId: exercise.id,
+      exerciseName: exercise.name,
+      variant: null,
+      added: true,
+      selected: true,
+      slotId: null,
+      rest: '',
+      supersetNext: false,
+      previous: null,
+      settings: [],
+      sets: [{ key: newKey(), dropSet: false, targetReps: null, reps: '', kg: '', completed: false }],
+    }
     update((d) => ({
       ...d,
-      exercises: [
-        ...d.exercises,
-        {
-          key: newKey(),
-          exerciseId: exercise.id,
-          exerciseName: exercise.name,
-          variant: null,
-          added: true,
-          selected: true,
-          slotId: null,
-          rest: '',
-          supersetNext: false,
-          previous: null,
-          settings: [],
-          sets: [{ key: newKey(), dropSet: false, targetReps: null, reps: '', kg: '', completed: false }],
-        },
-      ],
+      exercises: picker?.pairWith
+        ? insertPartner(d.exercises, picker.pairWith, added)
+        : [...d.exercises, added],
     }))
-    setPickerOpen(false)
+    setPicker(null)
   }
 
   function settingsSaved(exerciseId: number, settings: ExerciseSetting[]) {
@@ -288,7 +291,6 @@ function SessionEditor({ sessionId }: { sessionId: number }) {
   // Looking at a completed variation must not change the next workout's rotation.
   const visible = (e: DraftExercise) => (session.finishedAt && e.slotId && viewed[e.slotId] ? e.key === viewed[e.slotId] : e.selected)
   const slots = draft.exercises.filter(visible)
-  const sameSlot = (a: DraftExercise, b: DraftExercise) => a.key === b.key || (a.slotId !== null && a.slotId === b.slotId)
   const logged = draft.exercises.flatMap((e) => e.sets).filter((s) => s.completed)
   const volume = logged.reduce((total, set) => total + (toNumber(set.kg) ?? 0) * (toNumber(set.reps) ?? 0), 0)
   const status = saving ? 'Saving…' : saveError ? null : unsaved ? 'Not saved' : 'Saved'
@@ -385,20 +387,19 @@ function SessionEditor({ sessionId }: { sessionId: number }) {
                 </button>
               </div>
 
-              {next && (
-                <button
-                  className="chip"
-                  aria-pressed={exercise.supersetNext}
-                  onClick={() =>
-                    update((d) => ({
-                      ...d,
-                      exercises: d.exercises.map((e) => (sameSlot(e, exercise) ? { ...e, supersetNext: !exercise.supersetNext } : e)),
-                    }))
-                  }
-                >
-                  {exercise.supersetNext ? 'Unlink superset' : 'Superset with'} · {next.exerciseName}
-                </button>
-              )}
+              <SupersetButton
+                name={exercise.exerciseName}
+                next={next?.exerciseName}
+                linked={exercise.supersetNext}
+                canAdd={slots.length < 30}
+                onLink={(linked) =>
+                  update((d) => ({
+                    ...d,
+                    exercises: d.exercises.map((e) => sameSlot(e, exercise) ? { ...e, supersetNext: linked } : e),
+                  }))
+                }
+                onSearch={() => setPicker({ pairWith: exercise.key })}
+              />
               <SettingsEditor
                 exerciseId={exercise.exerciseId}
                 settings={exercise.settings}
@@ -564,16 +565,11 @@ function SessionEditor({ sessionId }: { sessionId: number }) {
               )}
               {!session.finishedAt && (
                 <div className="rest-controls">
-                  <label>
-                    Rest (s)
-                    <input
-                      inputMode="numeric"
-                      placeholder="0"
-                      value={exercise.rest}
-                      aria-label={`Rest seconds for ${exercise.exerciseName}`}
-                      onChange={(event) => updateExercise(exercise.key, (e) => ({ ...e, rest: event.target.value }))}
-                    />
-                  </label>
+                  <RestPicker
+                    exercise={exercise.exerciseName}
+                    value={exercise.rest}
+                    onChange={(rest) => updateExercise(exercise.key, (e) => ({ ...e, rest }))}
+                  />
                   <button
                     className="button button--ghost"
                     disabled={!/^\d+$/.test(exercise.rest) || Number(exercise.rest) < 1 || Number(exercise.rest) > 3600}
@@ -591,7 +587,7 @@ function SessionEditor({ sessionId }: { sessionId: number }) {
           type="button"
           className="button button--ghost add-workout"
           disabled={slots.length >= 30}
-          onClick={() => setPickerOpen(true)}
+          onClick={() => setPicker({})}
         >
           Add exercise
         </button>
@@ -681,7 +677,7 @@ function SessionEditor({ sessionId }: { sessionId: number }) {
         )}
       </div>
 
-      <ExercisePicker open={pickerOpen} onPick={addExercise} onClose={() => setPickerOpen(false)} />
+      <ExercisePicker open={picker !== null} onPick={addExercise} onClose={() => setPicker(null)} />
     </main>
   )
 }

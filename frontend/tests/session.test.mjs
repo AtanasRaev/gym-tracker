@@ -165,7 +165,9 @@ test('Rest continues after reload and has an in-app alert on HTTP', async (t) =>
   const { page, button } = await workout(t)
   await page.addInitScript(() => Object.defineProperty(window, 'isSecureContext', { value: false }))
   await page.reload()
-  await page.getByLabel('Rest seconds for Press').fill('2')
+  await button('Rest for Press, 00:00').click()
+  await page.getByRole('spinbutton', { name: 'Seconds' }).getByText('02').click()
+  await page.getByRole('dialog').getByText('Done').click()
   await button('Start rest').click()
   await page.getByText(/In-app alert only/).waitFor()
   await page.reload()
@@ -194,3 +196,109 @@ test('Viewing another variation in History does not change rotation', async (t) 
   await page.waitForURL('/sessions')
   assert.deepEqual(api.events, [])
 })
+
+test('Rest wheels save minutes and seconds, cap at one hour and allow cancel', async (t) => {
+  const { page, api, button } = await workout(t)
+  const minutes = page.getByRole('spinbutton', { name: 'Minutes' })
+  const seconds = page.getByRole('spinbutton', { name: 'Seconds' })
+  const done = page.getByRole('dialog').getByText('Done')
+  await button('Rest for Press, 00:00').click()
+  await minutes.press('ArrowUp')
+  await seconds.evaluate((el) => { el.scrollTop = 30 * 44 })
+  await seconds.locator('.selected').filter({ hasText: '30' }).waitFor()
+  await done.click()
+  await button('Rest for Press, 01:30').click()
+  await page.waitForFunction(() => document.querySelectorAll('.rest-wheel')[1].scrollTop === 30 * 44)
+  await minutes.press('End')
+  await seconds.press('End')
+  assert.equal(await seconds.getAttribute('aria-valuenow'), '0')
+  await page.getByRole('dialog').getByText('Cancel').click()
+  await button('Rest for Press, 01:30').waitFor()
+  await button('Finish workout').click()
+  await page.waitForURL('/')
+  assert.equal(api.writes.at(-1).exercises[0].restSeconds, 90)
+})
+
+test('Drag both rest wheels and snap to the nearest row on release', async (t) => {
+  const { page, button } = await workout(t)
+  await button('Rest for Press, 00:00').click()
+  async function drag(name, distance, expected) {
+    const wheel = page.getByRole('spinbutton', { name })
+    const box = await wheel.boundingBox()
+    const x = box.x + box.width / 2
+    const y = box.y + box.height / 2 + 44
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    await page.mouse.move(x, y - distance, { steps: 6 })
+    await page.mouse.up()
+    assert.equal(await wheel.getAttribute('aria-valuenow'), String(expected))
+    assert.equal(await wheel.evaluate((el) => el.scrollTop), expected * 44)
+  }
+  await drag('Minutes', 81, 2)
+  await drag('Minutes', -47, 1)
+  await drag('Seconds', 213, 5)
+  await page.getByRole('dialog').getByText('Done').click()
+  await button('Rest for Press, 01:05').waitFor()
+})
+
+test('A finger swipe scrolls the seconds wheel independently', async (t) => {
+  const { page, button } = await workout(t)
+  await button('Rest for Press, 00:00').click()
+  const seconds = page.getByRole('spinbutton', { name: 'Seconds' })
+  const box = await seconds.boundingBox()
+  const client = await page.context().newCDPSession(page)
+  const touch = (type, y) => client.send('Input.dispatchTouchEvent', {
+    type, touchPoints: y == null ? [] : [{ x: box.x + box.width / 2, y: box.y + y }],
+  })
+  await touch('touchStart', 180)
+  for (let y = 160; y >= 40; y -= 20) await touch('touchMove', y)
+  await touch('touchEnd')
+  await page.waitForFunction(() => document.querySelectorAll('.rest-wheel')[1].scrollTop >= 44)
+  assert.equal(await page.getByRole('spinbutton', { name: 'Minutes' }).getAttribute('aria-valuenow'), '0')
+})
+
+for (const program of [false, true]) {
+  test(`Superset choices preserve exercise order and variations in the ${program ? 'program' : 'session'}`, async (t) => {
+    const { page, api, button } = await workout(t)
+    const press = api.session.exercises[0]
+    const alternate = { ...press, id: 2, exerciseId: 8, exerciseName: 'Push-ups', variant: 1, slotId: 40, selected: false }
+    const row = { ...press, id: 3, exerciseId: 9, exerciseName: 'Row' }
+    const curl = { ...press, id: 4, exerciseId: 10, exerciseName: 'Curl' }
+    if (program) {
+      const plan = { id: 1, name: 'Strength', workouts: [
+        { id: 1, name: 'Upper', exercises: [{ ...press, alternates: [alternate] }, row, curl] },
+      ] }
+      await page.route('**/api/programs/1', (route) => route.fulfill({ json: plan }))
+      await page.goto('/programs/1')
+    } else {
+      Object.assign(press, { slotId: 40, variant: 0, selected: true })
+      api.session.exercises.push(alternate, row, curl)
+      await page.reload()
+    }
+    await page.route('**/api/exercises**', (route) => route.fulfill({ json: {
+      content: [{ id: 10, name: 'Curl', imageUrls: [], primaryMuscles: [] }], page: { totalPages: 1 },
+    } }))
+    await button('Superset').last().click()
+    await button('Close').click()
+    await button('Superset').first().click()
+    await button('Cancel').click()
+    await button('Superset').first().click()
+    await button('Next exercise · Row').click()
+    await button('Unlink superset · Row').click()
+    await button('Superset').first().click()
+    await button('Search for another exercise').click()
+    await page.getByRole('searchbox').fill('Curl')
+    const saved = page.waitForRequest((req) => req.method() === 'PUT' && req.postDataJSON().name)
+    await button('Add Curl').click()
+    await button('Unlink superset · Curl').waitFor()
+    await button(program ? 'Save program' : 'Finish workout').click()
+    const data = (await saved).postDataJSON()
+    const exercises = program ? data.workouts[0].exercises : data.exercises
+    assert.deepEqual(exercises.map((e) => e.exerciseId), program ? [7, 10, 9, 10] : [7, 8, 10, 9, 10])
+    assert.deepEqual(exercises.filter((e) => e.supersetNext).map((e) => e.exerciseId), program ? [7] : [7, 8])
+    assert.equal(exercises.at(-1).id, 4)
+    assert.equal(exercises.at(-3).id, undefined)
+    if (program) assert.equal(exercises[0].alternates[0].exerciseId, 8)
+    else assert.equal(exercises.at(-1).sets[0].kg, 5)
+  })
+}
