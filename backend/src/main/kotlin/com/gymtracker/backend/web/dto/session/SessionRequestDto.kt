@@ -44,6 +44,7 @@ data class SessionExerciseRequestDto(
     @field:Min(0)
     @field:Max(3600)
     val restSeconds: Int? = null,
+    val clearRest: Boolean = false,
     val id: Long? = null,
 
     @field:NotNull(message = "Choose an exercise")

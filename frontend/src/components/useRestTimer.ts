@@ -3,6 +3,12 @@ import { createContext, useContext } from 'react'
 export const RestContext = createContext<{
   start: (sessionId: number, seconds: number) => void
   stop: (sessionId: number) => void
+  notifications: {
+    enabled: boolean
+    access: NotificationPermission | 'insecure' | 'unsupported'
+    requesting: boolean
+    setEnabled: (enabled: boolean) => Promise<void>
+  }
 } | null>(null)
 
 export function useRestTimer() {

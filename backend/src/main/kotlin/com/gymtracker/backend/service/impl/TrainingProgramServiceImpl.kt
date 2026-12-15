@@ -59,7 +59,9 @@ class TrainingProgramServiceImpl(
 
     @Transactional
     override fun update(email: String, id: Long, request: ProgramRequestDto): ProgramResponseDto {
-        val program = findOwned(email, id)
+        val userId = userRepository.requireByEmail(email).id
+        val program = programRepository.lockOwned(id, userId)
+            ?: throw ResponseStatusException(HttpStatus.NOT_FOUND, "Program not found.")
         apply(program, request)
         // An archived program is not active
         if (program.archived) program.active = false
