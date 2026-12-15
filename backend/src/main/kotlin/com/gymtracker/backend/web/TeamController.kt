@@ -34,6 +34,6 @@ class TeamController(private val teams: TeamService) {
         teams.create(authentication.name, request.name)
 
     @PostMapping("/join")
-    fun join(authentication: Authentication, @RequestBody request: JoinTeamRequest): TeamDetails =
-        teams.join(authentication.name, request.inviteCode)
+    fun join(http: jakarta.servlet.http.HttpServletRequest, authentication: Authentication, @RequestBody request: JoinTeamRequest): TeamDetails =
+        teams.join(authentication.name, request.inviteCode).also { http.setAttribute("joinedTeam", it.id) }
 }

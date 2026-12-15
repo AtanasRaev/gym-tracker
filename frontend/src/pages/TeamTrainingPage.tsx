@@ -1,3 +1,4 @@
+import { useLiveUpdates } from '../live'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { formatSetting } from '../api/settings'
@@ -19,13 +20,14 @@ function TrainingView({ teamId, trainingId }: { teamId: string; trainingId: stri
   const [error, setError] = useState('')
   const [status, setStatus] = useState('')
 
+  const { revision: live } = useLiveUpdates(['teams'])
   useEffect(() => {
     const controller = new AbortController()
     fetchTrainingItem(teamId, trainingId, controller.signal).then(setTraining).catch((err: Error) => {
       if (!controller.signal.aborted) setError(err.message)
     })
     return () => controller.abort()
-  }, [teamId, trainingId])
+  }, [live, teamId, trainingId])
 
   async function copy() {
     setBusy(true)

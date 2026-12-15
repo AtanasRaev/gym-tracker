@@ -1,6 +1,6 @@
 import { getJson, sendJson } from './client'
 
-type PushSettings = { publicKey: string | null; enabled: boolean }
+type PushSettings = { publicKey: string | null; enabled: boolean; browserKey: string | null }
 const pushPath = '/api/notifications/push'
 
 export function getPushSettings(signal: AbortSignal) {

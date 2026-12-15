@@ -1,3 +1,4 @@
+import { useLiveUpdates } from '../live'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { ApiError } from '../api/auth'
@@ -23,6 +24,7 @@ export default function ProgramsPage() {
     }
   }
 
+  const { revision: live } = useLiveUpdates(['programs', 'exercises', 'teams'])
   useEffect(() => {
     const controller = new AbortController()
     fetchPrograms(controller.signal)
@@ -31,7 +33,7 @@ export default function ProgramsPage() {
         if (!controller.signal.aborted) setError(err instanceof Error ? err.message : String(err))
       })
     return () => controller.abort()
-  }, [])
+  }, [live])
 
   const archivedCount = programs?.filter((p) => p.archived).length ?? 0
   // The active program first, then the others in the order of the last edit

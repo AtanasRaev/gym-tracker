@@ -1,3 +1,4 @@
+import { useLiveUpdates } from '../live'
 import { Users } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router'
@@ -11,13 +12,14 @@ export default function TeamsPage() {
   const [createError, setCreateError] = useState('')
   const [saving, setSaving] = useState(false)
 
+  const { revision: live } = useLiveUpdates(['teams'])
   useEffect(() => {
     const controller = new AbortController()
     fetchTeams(controller.signal).then(setTeams).catch((err: Error) => {
       if (!controller.signal.aborted) setLoadError(err.message)
     })
     return () => controller.abort()
-  }, [])
+  }, [live])
 
   async function handleCreate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()

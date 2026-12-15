@@ -25,10 +25,10 @@ class PushSubscriptions(
     val publicKey get() = sender.publicKey
 
     @Transactional(readOnly = true)
-    fun isEnabled(email: String, id: UUID?): Boolean {
-        if (id == null) return false
-        return jdbc.sql("SELECT id FROM push_subscriptions WHERE id = :id AND user_id = :userId")
-            .param("id", id).param("userId", users.requireByEmail(email).id).query(UUID::class.java).optional().isPresent
+    fun browserKey(email: String, id: UUID?): String? {
+        if (id == null) return null
+        return jdbc.sql("SELECT p256dh FROM push_subscriptions WHERE id = :id AND user_id = :userId")
+            .param("id", id).param("userId", users.requireByEmail(email).id).query(String::class.java).optional().orElse(null)
     }
 
     @Transactional

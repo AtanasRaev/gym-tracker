@@ -1,3 +1,4 @@
+import { useLiveUpdates } from '../live'
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { useAuth } from '../auth/AuthContext'
 import { useBlocker, useNavigate, useParams } from 'react-router'
@@ -241,11 +242,21 @@ export default function ProgramEditorPage() {
     })
   }
 
+  const editVersion = useRef(0)
+
+  const { revision: live, conflict, setConflict } = useLiveUpdates([`programs/${programId}`, 'exercises'], dirty || busy)
   useEffect(() => {
     if (programId === null) return
     const controller = new AbortController()
+    const version = editVersion.current
     fetchProgram(programId, controller.signal)
       .then((program) => {
+        if (controller.signal.aborted) return
+        if (version !== editVersion.current) {
+          setConflict(true)
+          return
+        }
+        setConflict(false)
         setDraft(toDraft(program))
         setLoaded(true)
       })
@@ -253,7 +264,7 @@ export default function ProgramEditorPage() {
         if (!controller.signal.aborted) setMessage(err instanceof Error ? err.message : String(err))
       })
     return () => controller.abort()
-  }, [programId])
+  }, [live, setConflict, programId])
 
   const { beforeSignOutRef } = useAuth()
   const leaving = useRef(false)
@@ -281,6 +292,7 @@ export default function ProgramEditorPage() {
 
   function update(change: (d: Draft) => Draft) {
     leaving.current = false
+    editVersion.current += 1
     setDraft(change)
     setDirty(true)
   }
@@ -348,6 +360,7 @@ export default function ProgramEditorPage() {
       const saved = programId === null ? await createProgram(input) : await updateProgram(programId, input)
       setDraft(toDraft(saved))
       setDirty(false)
+      setConflict(false)
       if (programId === null) leaving.current = true
       if (programId === null) navigate(`/programs/${saved.id}`, { replace: true })
       return saved
@@ -519,6 +532,7 @@ export default function ProgramEditorPage() {
 
   return (
     <main className="container container--narrow">
+      {conflict && <p role="alert" className="error">The saved data may have changed. Your draft is still open. Saving can overwrite other changes.</p>}
       <div inert={busy}>
         <header className="page-header">
           <h1>{programId === null ? 'New program' : 'Edit program'}</h1>

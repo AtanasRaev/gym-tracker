@@ -1,3 +1,4 @@
+import { useLiveUpdates } from '../live'
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { ArrowUpRight, ChevronDown, Play, Plus, SlidersHorizontal } from 'lucide-react'
 import Plates from '../components/Plates'
@@ -28,6 +29,7 @@ export default function HomePage() {
   const [variantSelections, setVariantSelections] = useState<Record<number, Record<number, VariantSelection>>>({})
   const [reload, setReload] = useState(0)
 
+  const { revision: live } = useLiveUpdates(['programs', 'sessions', 'exercises', 'teams'])
   useEffect(() => {
     const controller = new AbortController()
     fetchOverview(controller.signal)
@@ -41,7 +43,7 @@ export default function HomePage() {
         if (!controller.signal.aborted) setError(err instanceof Error ? err.message : String(err))
       })
     return () => controller.abort()
-  }, [reload])
+  }, [live, reload])
 
   useEffect(() => {
     if (workoutToStart) skipConfirmation.current?.showModal()

@@ -1,3 +1,4 @@
+import { useLiveUpdates } from '../live'
 import { useEffect, useState } from 'react'
 import { Dumbbell } from 'lucide-react'
 import { cardImageUrl, fetchExercises, formatEnum, type Exercise, type Page } from '../api/exercises'
@@ -46,6 +47,7 @@ export default function ExercisesPage() {
   const [error, setError] = useState<string | null>(null)
   const loading = settledPage !== pageNumber
 
+  const { revision: live } = useLiveUpdates(['exercises', 'teams'])
   useEffect(() => {
     const controller = new AbortController()
     const timer = setTimeout(
@@ -68,7 +70,7 @@ export default function ExercisesPage() {
       clearTimeout(timer)
       controller.abort()
     }
-  }, [pageNumber, search])
+  }, [live, pageNumber, search])
 
   const totalPages = data?.page.totalPages ?? 0
 

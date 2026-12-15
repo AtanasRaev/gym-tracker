@@ -1,3 +1,4 @@
+import { useLiveUpdates } from '../live'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Image as ImageIcon } from 'lucide-react'
 import { useBlocker, useNavigate, useParams } from 'react-router'
@@ -82,15 +83,24 @@ function SessionEditor({ sessionId }: { sessionId: number }) {
     versionRef.current = version
   }, [draft, version])
 
+  const { revision: live, conflict, setConflict } = useLiveUpdates([`sessions/${sessionId}`, 'exercises'], version !== savedVersion || busy)
   useEffect(() => {
     const controller = new AbortController()
+    const requestedVersion = versionRef.current
     fetchSession(sessionId, controller.signal)
       .then((loaded) => {
+        if (controller.signal.aborted) return
+        if (versionRef.current !== requestedVersion) {
+          setConflict(true)
+          return
+        }
+        setConflict(false)
         setSession(loaded)
         setDraft(toDraft(loaded))
       })
       .catch((err: unknown) => {
         if (controller.signal.aborted) return
+        if (versionRef.current !== requestedVersion) return setConflict(true)
         if (err instanceof ApiError && err.status === 404) {
           void navigate('/sessions', { replace: true })
           return
@@ -98,7 +108,7 @@ function SessionEditor({ sessionId }: { sessionId: number }) {
         setLoadError(err instanceof Error ? err.message : String(err))
       })
     return () => controller.abort()
-  }, [sessionId, navigate])
+  }, [live, setConflict, sessionId, navigate])
 
   function update(change: (d: Draft) => Draft) {
     if (!draftRef.current) return
@@ -319,6 +329,7 @@ function SessionEditor({ sessionId }: { sessionId: number }) {
 
   return (
     <main className="container container--narrow session-page">
+      {conflict && <p role="alert" className="error">The saved data may have changed. Your draft is still open. Saving can overwrite other changes.</p>}
       <div inert={busy || review || blocker.state === 'blocked'}>
         <header className="session-header">
           <input

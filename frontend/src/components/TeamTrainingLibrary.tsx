@@ -1,3 +1,4 @@
+import { useLiveUpdates } from '../live'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { fetchSharedTraining, trainingKindLabels, type SharedTrainingSummary } from '../api/teamTraining'
@@ -6,13 +7,14 @@ export default function TeamTrainingLibrary({ teamId }: { teamId: string }) {
   const [training, setTraining] = useState<SharedTrainingSummary[] | null>(null)
   const [error, setError] = useState('')
 
+  const { revision: live } = useLiveUpdates(['teams'])
   useEffect(() => {
     const controller = new AbortController()
     fetchSharedTraining(teamId, controller.signal).then(setTraining).catch((err: Error) => {
       if (!controller.signal.aborted) setError(err.message)
     })
     return () => controller.abort()
-  }, [teamId])
+  }, [live, teamId])
 
   return (
     <section className="panel" aria-labelledby="team-training">

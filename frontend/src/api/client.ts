@@ -1,3 +1,4 @@
+import { tabId } from '../live'
 import { ApiError, sendWithCsrf, toApiError } from './auth'
 
 /** GET a JSON resource. Throws ApiError with the backend message. */
@@ -17,7 +18,7 @@ export async function getJson<T>(path: string, signal?: AbortSignal): Promise<T>
 export async function sendJson<T>(method: 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown): Promise<T> {
   const response = await sendWithCsrf(path, {
     method,
-    headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+    headers: { 'X-Live-Tab': tabId, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
     body: body === undefined ? undefined : JSON.stringify(body),
   })
   if (!response.ok) throw await toApiError(response, 'Could not save. Try again.')

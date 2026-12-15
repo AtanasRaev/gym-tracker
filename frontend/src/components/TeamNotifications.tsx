@@ -1,6 +1,15 @@
+import { useLiveUpdates } from '../live'
 import { useEffect, useState } from 'react'
 import { ApiError } from '../api/auth'
 import { getPushSettings, notificationWorker, removePushSubscription, savePushSubscription } from '../api/notifications'
+
+function isCurrent(subscription: PushSubscription, publicKey: string) {
+  if (subscription.expirationTime != null && subscription.expirationTime <= Date.now()) return false
+  const key = subscription.options?.applicationServerKey
+  if (!key) return true
+  const encoded = btoa(String.fromCharCode(...new Uint8Array(key)))
+  return encoded.replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '') === publicKey
+}
 
 export default function TeamNotifications() {
   const [publicKey, setPublicKey] = useState<string | null>(null)
@@ -12,6 +21,7 @@ export default function TeamNotifications() {
   const supported = window.isSecureContext && 'Notification' in window &&
     'serviceWorker' in navigator && 'PushManager' in window
 
+  const { revision: live } = useLiveUpdates(['notifications'])
   useEffect(() => {
     const controller = new AbortController()
     async function load() {
@@ -19,11 +29,21 @@ export default function TeamNotifications() {
         const settings = await getPushSettings(controller.signal)
         if (controller.signal.aborted) return
         setPublicKey(settings.publicKey)
-        setEnabled(settings.enabled)
+        setError('')
         if (settings.publicKey && supported) {
           const worker = await notificationWorker()
-          if (!controller.signal.aborted) setRegistration(worker)
+          const current = settings.enabled ? await worker.pushManager.getSubscription() : null
+          if (controller.signal.aborted) return
+          setRegistration(worker)
+          if (settings.enabled && (Notification.permission !== 'granted' || !current ||
+            !isCurrent(current, settings.publicKey) ||
+            (settings.browserKey && current.toJSON().keys?.p256dh !== settings.browserKey))) {
+            setEnabled(false)
+            setError('This browser no longer has a valid subscription. Turn on Team training times again.')
+            return
+          }
         }
+        setEnabled(settings.enabled)
       } catch {
         if (!controller.signal.aborted) setError('Could not load team notification settings. Reload this page to try again.')
       } finally {
@@ -32,7 +52,7 @@ export default function TeamNotifications() {
     }
     void load()
     return () => controller.abort()
-  }, [supported])
+  }, [live, supported])
 
   async function enable() {
     if (!registration || !publicKey) return
@@ -46,7 +66,11 @@ export default function TeamNotifications() {
       }
       const push = registration.pushManager
       const options = { userVisibleOnly: true, applicationServerKey: publicKey }
-      const existing = await push.getSubscription()
+      let existing = await push.getSubscription()
+      if (existing && !isCurrent(existing, publicKey)) {
+        await existing.unsubscribe()
+        existing = null
+      }
       const subscription = existing ?? await push.subscribe(options)
       try {
         await savePushSubscription(subscription)

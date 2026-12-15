@@ -64,7 +64,7 @@ class PushApiTest {
         val silent = newUser()
         val outsider = newUser()
         subscribe(owner, endpoint("owner"))
-        subscribe(friend, endpoint("friend"))
+        subscribe(friend, "https://web.push.apple.com/QTest")
         val secondDevice = subscribe(friend, endpoint("second-device"))
         subscribe(outsider, endpoint("outsider"))
         mvc.perform(delete(path).cookie(secondDevice).with(user(friend.email)).with(csrf())).andExpect(status().isNoContent)
@@ -94,13 +94,13 @@ class PushApiTest {
             if (received.size == 1) 503 else 201
         }.`when`(sender).send(anyString(), anyString(), anyString(), any(ByteArray::class.java) ?: byteArrayOf(), anyString(), anyInt())
         teamTimePush.sendPending()
-        assertEquals(listOf(endpoint("friend")), received)
+        assertEquals(listOf("https://web.push.apple.com/QTest"), received)
 
         jdbc.sql("UPDATE team_time_push_deliveries SET next_attempt_at = now() WHERE team_id = CAST(:teamId AS uuid)")
             .param("teamId", teamId).update()
         teamTimePush.sendPending()
         teamTimePush.sendPending()
-        assertEquals(listOf(endpoint("friend"), endpoint("friend")), received)
+        assertEquals(List(2) { "https://web.push.apple.com/QTest" }, received)
     }
 
     @Test
@@ -113,6 +113,7 @@ class PushApiTest {
         val cookie = subscribe(friend, endpoint("logout"))
         mvc.perform(get(path).cookie(cookie).with(user(friend.email)))
             .andExpect(jsonPath("$.enabled").value(true)).andExpect(jsonPath("$.publicKey").value(key))
+            .andExpect(jsonPath("$.browserKey").value(key))
         mvc.perform(get(path).cookie(cookie).with(user(outsider.email))).andExpect(jsonPath("$.enabled").value(false))
         mvc.perform(delete(path).cookie(cookie).with(user(outsider.email)).with(csrf())).andExpect(status().isNoContent)
         mvc.perform(get(path).cookie(cookie).with(user(friend.email))).andExpect(jsonPath("$.enabled").value(true))

@@ -112,6 +112,22 @@ class WorkoutSessionApiTest {
     private fun tree(result: ResultActions) = json.readTree(result.andReturn().response.contentAsString)
 
     @Test
+    fun `a successful write updates only the other tabs of the same user`() {
+        fun listen(account: UserEntity, tab: String) =
+            send(get("/api/events").param("tab", tab), account).andExpect(status().isOk).andReturn()
+
+        val origin = listen(alice, "one")
+        val other = listen(alice, "two")
+        val unrelated = listen(bob, "three")
+        send(post("/api/sessions").header("X-Live-Tab", "one"), alice, mapOf("name" to "Quick"))
+            .andExpect(status().isCreated)
+        check("data: sessions" in other.response.contentAsString)
+        check("data:" !in origin.response.contentAsString)
+        check("data:" !in unrelated.response.contentAsString)
+        listOf(origin, other, unrelated).forEach { it.request.asyncContext?.complete() }
+    }
+
+    @Test
     fun `start copies the plan and shows the last time of each exercise from any workout`() {
         val imageId = UUID.randomUUID()
         val setupImage = "https://example.test/squat-setup.jpg"
