@@ -61,6 +61,8 @@ function SessionEditor({ sessionId }: { sessionId: number }) {
   const pending = useRef<Promise<boolean> | null>(null)
   const persisted = useRef(0)
   const leaving = useRef(false)
+  const confirmation = useRef<HTMLDialogElement>(null)
+  const [removal, setRemoval] = useState<{ names: string; confirm: () => void } | null>(null)
   const [review, setReview] = useState(false)
 
   // The save request reads the newest values, not the values of an old render
@@ -267,7 +269,6 @@ function SessionEditor({ sessionId }: { sessionId: number }) {
   }
 
   async function remove() {
-    if (!window.confirm('Delete this workout from your history?')) return
     setBusy(true)
     try {
       deleting.current = true
@@ -370,17 +371,18 @@ function SessionEditor({ sessionId }: { sessionId: number }) {
                   className="icon-button"
                   aria-label={`Remove ${exercise.exerciseName}`}
                   onClick={() => {
-                    if (
-                      options.some((o) => o.sets.some((s) => s.completed || s.kg || s.reps)) &&
-                      !window.confirm(`Remove ${options.map((e) => e.exerciseName).join(', ')} and all their sets?`)
-                    )
-                      return
-                    update((d) => ({
+                    const removeExercise = () => update((d) => ({
                       ...d,
                       exercises: d.exercises
                         .filter((e) => !sameSlot(e, exercise))
                         .map((e) => (previous && sameSlot(e, previous) ? { ...e, supersetNext: false } : e)),
                     }))
+                    if (!options.some((o) => o.sets.some((s) => s.completed || s.kg || s.reps))) {
+                      removeExercise()
+                      return
+                    }
+                    setRemoval({ names: options.map((e) => e.exerciseName).join(', '), confirm: removeExercise })
+                    confirmation.current?.showModal()
                   }}
                 >
                   ×
@@ -655,7 +657,10 @@ function SessionEditor({ sessionId }: { sessionId: number }) {
           </div>
         ) : (
           <div className="save-bar-actions">
-            <button type="button" className="button button--danger" onClick={remove} disabled={busy}>
+            <button type="button" className="button button--danger" onClick={() => {
+              setRemoval(null)
+              confirmation.current?.showModal()
+            }} disabled={busy}>
               Delete
             </button>
             <span className="spacer" />
@@ -677,6 +682,26 @@ function SessionEditor({ sessionId }: { sessionId: number }) {
         )}
       </div>
 
+      <dialog ref={confirmation} className="workout-confirm" aria-labelledby="confirm-title" aria-describedby="confirm-detail">
+        <h2 id="confirm-title">{removal ? 'Remove exercise?' : 'Delete workout?'}</h2>
+        <p id="confirm-detail">
+          {removal
+            ? `Remove ${removal.names} and all associated sets from this workout?`
+            : `Delete “${draft.name || 'Workout'}” and all its sets? You cannot undo this action.`}
+        </p>
+        <div className="save-bar-actions">
+          <button type="button" className="button button--ghost" onClick={() => confirmation.current?.close()}>
+            Cancel
+          </button>
+          <button type="button" className="button button--danger" disabled={busy} onClick={() => {
+            confirmation.current?.close()
+            if (removal) removal.confirm()
+            else void remove()
+          }}>
+            {removal ? 'Remove exercise' : 'Delete workout'}
+          </button>
+        </div>
+      </dialog>
       <ExercisePicker open={picker !== null} onPick={addExercise} onClose={() => setPicker(null)} />
     </main>
   )
