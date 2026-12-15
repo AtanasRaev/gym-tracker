@@ -86,7 +86,7 @@ export default function ShareTrainingPage() {
   }
 
   return (
-    <main className="container container--narrow">
+    <main className="container container--narrow teams">
       <Link to={back} className="link-button">Back to team</Link>
       <header className="page-header"><h1>Share training</h1></header>
       <form className="panel" onSubmit={submit}>

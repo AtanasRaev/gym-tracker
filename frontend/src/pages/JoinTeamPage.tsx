@@ -23,7 +23,7 @@ export default function JoinTeamPage() {
   }
 
   return (
-    <main className="container container--narrow">
+    <main className="container container--narrow teams">
       <header className="page-header"><h1>Team invitation</h1></header>
       <div className="panel">
         {!validCode && <p className="error" role="alert">This invite link is invalid.</p>}

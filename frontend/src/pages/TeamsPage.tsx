@@ -1,5 +1,5 @@
 import { useLiveUpdates } from '../live'
-import { Users } from 'lucide-react'
+import { Bell, Plus, Users } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { createTeam, fetchTeams, type TeamSummary } from '../api/teams'
@@ -37,20 +37,21 @@ export default function TeamsPage() {
   }
 
   return (
-    <main className="container container--narrow">
+    <main className="container container--narrow teams">
       <header className="page-header">
         <h1>Teams</h1>
-        <Link className="button button--ghost" to="/notifications">Notification settings</Link>
+        <Link className="button button--ghost" to="/notifications"><Bell size={16} /> Notification settings</Link>
       </header>
       {loadError && <p className="error" role="alert">{loadError}</p>}
       {!teams && !loadError && <p role="status">Loading teams…</p>}
       {teams?.length === 0 && <p className="empty">Create a team or use an invite link to join one.</p>}
       {!!teams?.length && (
-        <ul className="list">
+        <ul className="list team-directory">
           {teams.map((team) => (
             <li key={team.id}>
               <Link to={`/teams/${team.id}`} className="list-item">
-                <span className="list-title"><Users size={18} /> {team.name}</span>
+                <span className="team-avatar" aria-hidden="true">{team.name.slice(0, 1)}</span>
+                <span className="list-title">{team.name}</span>
                 <span className="muted">{team.memberCount} {team.memberCount === 1 ? 'member' : 'members'}</span>
               </Link>
             </li>
@@ -58,6 +59,7 @@ export default function TeamsPage() {
         </ul>
       )}
       <form className="panel" onSubmit={handleCreate} aria-label="Create a team">
+        <h2><Users size={20} /> New team</h2>
         <label className="field">
           Team name
           <input value={name} onChange={(event) => setName(event.target.value)} maxLength={100} required />
@@ -65,7 +67,7 @@ export default function TeamsPage() {
         {createError && <p className="error" role="alert">{createError}</p>}
         <div className="panel-footer">
           <button className="button button--primary" disabled={saving || !name.trim()}>
-            {saving ? 'Creating…' : 'Create team'}
+            <Plus size={16} /> {saving ? 'Creating…' : 'Create team'}
           </button>
         </div>
       </form>

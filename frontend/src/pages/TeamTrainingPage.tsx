@@ -48,7 +48,7 @@ function TrainingView({ teamId, trainingId }: { teamId: string; trainingId: stri
   const hasSettings = training && Object.values(training.content.exercises).some((item) => item.settings.length)
   const settingsOnly = training?.kind === 'SETTINGS'
   return (
-    <main className="container container--narrow">
+    <main className="container container--narrow teams">
       <Link to={`/teams/${teamId}`} className="link-button">Back to team</Link>
       <header className="page-header"><h1>{training?.content.name ?? 'Shared training'}</h1></header>
       {error && <p className="error" role="alert">{error}</p>}

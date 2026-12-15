@@ -1,5 +1,5 @@
 import { useLiveUpdates } from '../live'
-import { Copy } from 'lucide-react'
+import { ArrowLeft, Copy, UserPlus, Users } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { fetchTeam, type TeamDetails } from '../api/teams'
@@ -40,30 +40,20 @@ function TeamView({ teamId }: { teamId: string }) {
   }
 
   return (
-    <main className="container container--narrow">
-      <Link to="/teams" className="link-button">Back to teams</Link>
+    <main className="container container--narrow teams">
+      <Link to="/teams" className="link-button"><ArrowLeft size={16} /> Back to teams</Link>
       <header className="page-header"><h1>{team?.name ?? 'Team'}</h1></header>
       {error && <p className="error" role="alert">{error}</p>}
       {!team && !error && <p role="status">Loading team…</p>}
-      {inviteLink && (
-        <section className="panel" aria-labelledby="team-invite">
-          <h2 id="team-invite">Invite friends</h2>
-          <label className="field">
-            Invite link
-            <input readOnly value={inviteLink} onFocus={(event) => event.target.select()} />
-          </label>
-          <div className="panel-footer">
-            <button type="button" className="button" onClick={copyInvite}><Copy size={16} /> Copy link</button>
-            {copyStatus && <span role="status">{copyStatus}</span>}
-          </div>
-        </section>
-      )}
+      {team && <TeamSchedule key={trainingTime} teamId={team.id} initialTime={trainingTime} />}
+      {team && <TeamTrainingLibrary teamId={team.id} />}
       {team && (
         <section className="panel" aria-labelledby="team-members">
-          <h2 id="team-members">Members ({team.members.length})</h2>
-          <ul className="list">
+          <h2 id="team-members"><Users size={20} /> Members ({team.members.length})</h2>
+          <ul className="team-roster">
             {team.members.map((member) => (
               <li key={member.id} className="list-title">
+                <span className="team-avatar" aria-hidden="true">{member.username.slice(0, 1)}</span>
                 {member.username}
                 {member.id === team.ownerId && <span className="badge">Owner</span>}
               </li>
@@ -71,8 +61,17 @@ function TeamView({ teamId }: { teamId: string }) {
           </ul>
         </section>
       )}
-      {team && <TeamTrainingLibrary teamId={team.id} />}
-      {team && <TeamSchedule key={trainingTime} teamId={team.id} initialTime={trainingTime} />}
+      {inviteLink && (
+        <section className="panel" aria-labelledby="team-invite">
+          <h2 id="team-invite"><UserPlus size={20} /> Invite friends</h2>
+          <div className="team-invite-row">
+            <input aria-label="Invite link" readOnly value={inviteLink} onFocus={(event) => event.target.select()} />
+
+            <button type="button" className="button" onClick={copyInvite}><Copy size={16} /> Copy link</button>
+          </div>
+          {copyStatus && <span role="status">{copyStatus}</span>}
+        </section>
+      )}
     </main>
   )
 }
