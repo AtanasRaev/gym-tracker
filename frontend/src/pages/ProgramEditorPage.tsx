@@ -16,6 +16,9 @@ import {
 } from '../api/programs'
 import { startSession } from '../api/sessions'
 import { fetchSettings, type ExerciseSetting } from '../api/settings'
+import SupersetButton from '../components/SupersetButton'
+import { insertPartner } from './superset'
+import RestPicker from '../components/RestPicker'
 import ExercisePicker from '../components/ExercisePicker'
 import { dayColor } from '../dayColors'
 import SettingsEditor from '../components/SettingsEditor'
@@ -223,7 +226,7 @@ export default function ProgramEditorPage() {
   const [message, setMessage] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   // The workout that gets the exercise from the picker. With a slot, the exercise becomes an alternate of it.
-  const [pickerFor, setPickerFor] = useState<{ workout: string; slot?: string } | null>(null)
+  const [pickerFor, setPickerFor] = useState<{ workout: string; slot?: string; pairWith?: string } | null>(null)
   // The keys of the days that show only their header. Not saved.
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set())
   // The keys of the exercises whose empty notes field the user opened
@@ -309,13 +312,16 @@ export default function ProgramEditorPage() {
 
   function addExercise(exercise: Exercise) {
     if (!pickerFor) return
-    const { workout, slot } = pickerFor
+    const { workout, slot, pairWith } = pickerFor
     const known = knownSettings(draft, exercise.id)
     const added = newDraftExercise(exercise, known ?? [])
     if (slot) {
       updateExercise(workout, slot, (e) => ({ ...e, alternates: [...e.alternates, added] }))
     } else {
-      updateWorkout(workout, (w) => ({ ...w, exercises: [...w.exercises, added] }))
+      updateWorkout(workout, (w) => ({
+        ...w,
+        exercises: pairWith ? insertPartner(w.exercises, pairWith, added) : [...w.exercises, added],
+      }))
     }
     setPickerFor(null)
     // A new exercise in the program: load the settings that the user saved for it before
@@ -437,16 +443,11 @@ export default function ProgramEditorPage() {
               </button>
             </div>
           </div>
-          <label className="plan-field">
-            <span>Rest (s)</span>
-            <input
-              inputMode="numeric"
-              placeholder="–"
-              value={exercise.restSeconds}
-              aria-invalid={err(`${ep}.restSeconds`) ? true : undefined}
-              onChange={(e) => updateExercise(workoutKey, exercise.key, (x) => ({ ...x, restSeconds: e.target.value }))}
-            />
-          </label>
+          <RestPicker
+            exercise={exercise.exerciseName}
+            value={exercise.restSeconds}
+            onChange={(restSeconds) => updateExercise(workoutKey, exercise.key, (x) => ({ ...x, restSeconds }))}
+          />
         </div>
         <div className="set-types">
           {exercise.sets.slice(1).map((set, i) => (
@@ -721,18 +722,16 @@ export default function ProgramEditorPage() {
                             <p className="pair-label">Superset · Continue from {workout.exercises[ei - 1].exerciseName}</p>
                           )}
                           {renderPlan(workout.key, exercise, ep)}
-                          {ei + 1 < workout.exercises.length && (
-                            <button
-                              type="button"
-                              className="chip"
-                              aria-pressed={exercise.supersetNext}
-                              onClick={() =>
-                                updateExercise(workout.key, exercise.key, (e) => ({ ...e, supersetNext: !e.supersetNext }))
-                              }
-                            >
-                              {exercise.supersetNext ? 'Unlink superset' : 'Superset with'} · {workout.exercises[ei + 1].exerciseName}
-                            </button>
-                          )}
+                          <SupersetButton
+                            name={exercise.exerciseName}
+                            next={workout.exercises[ei + 1]?.exerciseName}
+                            linked={exercise.supersetNext}
+                            canAdd={workout.exercises.length < 30}
+                            onLink={(linked) =>
+                              updateExercise(workout.key, exercise.key, (e) => ({ ...e, supersetNext: linked }))
+                            }
+                            onSearch={() => setPickerFor({ workout: workout.key, pairWith: exercise.key })}
+                          />
 
                           {exercise.alternates.map((alternate, ai) => {
                             const ap = `${ep}.alternates[${ai}]`
