@@ -2217,37 +2217,127 @@ button.chip { align-self: flex-start }
 .variant-tabs button.chip { align-self: stretch }
 .card-body h2, .day-row-text { overflow-wrap: anywhere }
 
-.team-section-header,
-.team-week-picker {
+/* Teams */
+.teams { overflow-wrap: anywhere }
+.teams .page-header { justify-content: space-between }
+.teams > .link-button, .teams h2, .team-time [role=status] {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.teams > .link-button { width: fit-content; margin-bottom: 12px }
+.teams .panel { gap: 16px; padding: clamp(14px, 4vw, 24px) }
+.teams h2 { margin: 0; font-size: 1.15rem }
+.teams h2 svg { color: var(--accent); flex: none }
+.teams .panel p, .teams .panel .list { margin: 0 }
+.teams .panel .list-item { background: var(--bg); align-items: flex-start }
+.teams .panel-footer { justify-content: flex-start; align-items: center }
+.teams .field { gap: 7px; font-weight: 650 }
+.teams :is(input:not([type=checkbox]), select, textarea) { border-radius: 12px; min-height: 46px; max-width: 100% }
+.teams .muted { font-size: .85rem }
+.teams .badge { background: var(--tag-bg); color: var(--accent); font-size: .75rem; padding: 3px 10px }
+.team-directory .list-item {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 16px;
+  row-gap: 2px;
+  padding-block: 20px;
+}
+.team-avatar {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  font-weight: 800;
+  text-transform: uppercase;
+  color: var(--accent);
+  background: var(--tag-bg);
+}
+.team-directory .team-avatar { grid-row: span 2; width: 48px; height: 48px; font-size: 1.25rem; border-radius: 15px }
+.team-roster { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 14px; padding: 0; margin: 0 }
+.team-roster li { font-size: .92rem }
+.team-invite-row { display: flex; gap: 8px }
+.team-invite-row input { flex: 1 }
+.team-section-header, .team-week-picker, .team-response, .team-attendees {
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 8px;
+  flex-wrap: wrap;
 }
-
-.team-section-header > :first-child { overflow-wrap: anywhere }
-.team-schedule h2, .team-schedule h3, .team-schedule p { margin: 0 }
-.team-week-picker { text-align: center }
-.team-schedule-day { border-top: 1px solid var(--border); padding-top: 8px }
-.team-schedule-day h3 { font-size: .95rem }
+.team-week-picker {
+  flex-wrap: nowrap;
+  text-align: center;
+  background: var(--bg);
+  padding: 5px;
+  border-radius: 14px;
+  font-size: .9rem;
+  font-weight: 750;
+}
+.team-dates { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: clamp(2px, 1vw, 8px) }
+.team-dates button {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 9px 0 7px;
+  background: transparent;
+  color: var(--muted);
+  border: 0;
+  border-radius: 12px;
+  font: inherit;
+  font-size: .73rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.team-dates strong { color: var(--text); font-size: 1.05rem }
+.team-dates button:hover { background: var(--border) }
+.team-dates button[aria-pressed=true] { background: var(--accent); color: var(--bg) }
+.team-dates button[aria-pressed=true] strong { color: inherit }
+.team-dates span { width: 6px; height: 6px; border-radius: 50% }
+.team-dates .has-sessions { background: var(--accent) }
+.team-dates [aria-pressed=true] .has-sessions { background: var(--bg) }
+.team-agenda { border-top: 1px solid var(--border); padding-top: 16px }
+.team-agenda h3 { margin: 0; font-size: 1rem }
+.team-agenda .button--ghost { border: 1px solid var(--border) }
+.teams .team-agenda .team-no-times {
+  margin-top: 14px;
+  padding: 18px 8px;
+  border-radius: 12px;
+  background: var(--bg);
+  color: var(--muted);
+  font-size: .88rem;
+  text-align: center;
+}
 .team-time, .team-time-form {
   display: grid;
-  gap: 6px;
-  margin-top: 6px;
-  padding: 10px 12px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  margin-top: 10px;
+  padding: 16px;
   border: 1px solid var(--border);
-  border-radius: 10px;
-  overflow-wrap: anywhere;
+  border-radius: 15px;
+  background: var(--bg);
 }
-.team-time { background: var(--bg) }
-
-.team-checkbox { display: flex; align-items: flex-start; gap: 8px }
-.team-checkbox input { margin-top: .25em }
-.team-training-values { margin-block: 0; padding-inline-start: 1.5rem }
-.team-suggestion-fields { display: grid; gap: 8px }
-.team-change-values { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0 }
+.team-time time { font-size: 1.3rem; font-weight: 800 }
+.team-time.is-going { border-color: var(--accent) }
+.team-time [role=status] { color: var(--accent); font-size: .85rem; font-weight: 750; gap: 4px }
+.team-response { border-top: 1px solid var(--border); padding-top: 12px }
+.team-attendees { justify-content: flex-start; font-size: .8rem }
+.team-attendees span:not(.muted) { background: var(--surface); padding: 4px 10px; border-radius: 20px }
+.team-checkbox { display: flex; align-items: flex-start; gap: 10px; padding: 12px; background: var(--tag-bg); border-radius: 12px }
+.team-checkbox input { margin-top: .25em; accent-color: var(--accent) }
+.team-training-values { margin-block: 0; padding-inline-start: 1.5rem; line-height: 1.9 }
+.team-suggestion-fields { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px }
+.team-change-values { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 0 }
 .team-change-values dt { color: var(--muted); font-size: .85rem }
 .team-change-values dd { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap }
+@media (max-width: 520px) {
+  .team-response .button { width: 100% }
+  .team-time, .team-time-form { padding: 12px }
+  .teams .button { padding-inline: 10px }
+  .team-change-values { grid-template-columns: minmax(0, 1fr) }
+}
 .list > li { content-visibility: auto; contain-intrinsic-size: auto 80px }
 
 .rest-value, .rest-actions button {

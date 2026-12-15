@@ -1,3 +1,4 @@
+import { Dumbbell, Share2 } from 'lucide-react'
 import { useLiveUpdates } from '../live'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
@@ -19,8 +20,8 @@ export default function TeamTrainingLibrary({ teamId }: { teamId: string }) {
   return (
     <section className="panel" aria-labelledby="team-training">
       <div className="team-section-header">
-        <h2 id="team-training">Shared training</h2>
-        <Link className="button button--primary button--small" to={`/teams/${teamId}/training/share`}>Share training</Link>
+        <h2 id="team-training"><Dumbbell size={21} /> Shared training</h2>
+        <Link className="button button--primary button--small" to={`/teams/${teamId}/training/share`}><Share2 size={16} /> Share training</Link>
       </div>
       {error && <p className="error" role="alert">{error}</p>}
       {!training && !error && <p role="status">Loading shared training…</p>}
@@ -33,7 +34,7 @@ export default function TeamTrainingLibrary({ teamId }: { teamId: string }) {
                 <span className="list-title">{item.name}</span>
                 <span className="muted">{trainingKindLabels[item.kind]} · {item.author}</span>
                 {item.suggestionCount > 0 && (
-                  <span className="muted">{item.suggestionCount} {item.suggestionCount === 1 ? 'suggestion' : 'suggestions'}</span>
+                  <span className="badge badge--active">{item.suggestionCount} {item.suggestionCount === 1 ? 'suggestion' : 'suggestions'}</span>
                 )}
               </Link>
             </li>

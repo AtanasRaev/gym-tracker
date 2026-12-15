@@ -612,3 +612,76 @@ test('A session event updates a clean workout and keeps unsaved edits', async (t
   await page.getByText(/Your draft is still open/).waitFor()
   assert.equal(await kg.inputValue(), '15')
 })
+
+async function teamPage(t) {
+  const page = await browser.newPage({ baseURL: server.resolvedUrls.local[0], viewport: { width: 320, height: 740 } })
+  t.after(() => page.close())
+  page.setDefaultTimeout(5000)
+  await page.route('**/auth/**', route => route.fulfill({ json: { token: 'test', username: 'test', id: 'one' } }))
+  await page.route('**/api/**', route => route.fulfill({ json: [] }))
+  return page
+}
+
+test('Team attendance keeps the schedule visible and supports cancellation', async (t) => {
+  const page = await teamPage(t)
+  const me = { id: 'one', username: 'test' }
+  const time = { id: 'slot', startsAt: new Date().toISOString(), proposedBy: 'Alex', attendees: [] }
+  const writes = []
+  await page.route('**/api/teams/**', async (route) => {
+    const path = new URL(route.request().url()).pathname
+    if (path.endsWith('/attendance')) {
+      const method = route.request().method()
+      writes.push(method)
+      time.attendees = method === 'PUT' ? [me] : []
+      return route.fulfill({ status: 204 })
+    }
+    if (path.endsWith('/times')) return route.fulfill({ json: [time] })
+    if (path.endsWith('/club')) return route.fulfill({ json: {
+      id: 'club', name: 'Strength club', members: [me], ownerId: me.id, inviteCode: 'code',
+    } })
+    return route.fulfill({ json: [] })
+  })
+  await page.goto('/teams/club')
+  const slot = await page.locator('.team-time').first().elementHandle()
+  await page.locator('.team-time button').first().click()
+  await page.locator('.team-time').getByText('test', { exact: true }).waitFor()
+  assert.equal(await slot.evaluate(node => node.isConnected), true)
+  await page.getByText('You’re going').waitFor()
+  await page.getByRole('button', { name: /Cancel attendance/ }).click()
+  await page.getByRole('button', { name: /Join session/ }).waitFor()
+  assert.deepEqual(writes, ['PUT', 'DELETE'])
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
+})
+
+test('Team schedule starts today, including after midnight and on an old notification link', async (t) => {
+  const page = await teamPage(t)
+  const button = name => page.getByRole('button', { name, exact: true })
+  await page.clock.install({ time: new Date(2026, 11, 31, 23, 59, 45) })
+  await page.route('**/api/teams/**', route => route.fulfill({
+    json: route.request().url().endsWith('/club') ? { id: 'club', name: 'Club', members: [] } : [],
+  }))
+  const dates = page.locator('.team-dates strong')
+  async function checkDays(expected) {
+    await dates.last().waitFor()
+    assert.deepEqual(await dates.allTextContents(), expected.map(String))
+  }
+  await page.goto('/teams/club')
+  await checkDays([31, 1, 2, 3, 4, 5, 6])
+  assert.ok(await button('Previous week').isDisabled())
+  await page.clock.fastForward(16000)
+  await page.locator('.team-dates [aria-current=date] strong').getByText('1', { exact: true }).waitFor()
+  await checkDays([1, 2, 3, 4, 5, 6, 7])
+  await page.locator('.team-dates button').nth(2).click()
+  await button('Propose time').click()
+  await page.getByRole('form', { name: /Jan 3/ }).waitFor()
+  await button('Cancel').click()
+  await button('Next week').click()
+  await checkDays([8, 9, 10, 11, 12, 13, 14])
+  await button('Previous week').click()
+  await checkDays([1, 2, 3, 4, 5, 6, 7])
+  await page.goto('/teams/club?time=2026-12-01T10:00')
+  await checkDays([1, 2, 3, 4, 5, 6, 7])
+  await page.goto('/teams/club?time=2027-01-10T10:00')
+  await checkDays([8, 9, 10, 11, 12, 13, 14])
+  assert.equal(await page.locator('.team-dates [aria-pressed=true] strong').textContent(), '10')
+})
