@@ -24,6 +24,7 @@ export interface DraftExercise {
   id?: number
   exerciseId: number
   exerciseName: string
+  imageUrls: string[]
   sets: DraftSet[]
   /** From the backend. Not sent back. */
   variant: number | null
@@ -44,6 +45,7 @@ function toDraftExercise(e: SessionExercise): DraftExercise {
     id: e.id,
     exerciseId: e.exerciseId,
     exerciseName: e.exerciseName,
+    imageUrls: e.imageUrls ?? [],
     variant: e.variant,
     selected: e.selected ?? true,
     slotId: e.slotId ?? null,
@@ -127,6 +129,7 @@ export function mergeSaved(current: Draft, sent: Draft, saved: Session): Draft {
       return {
         ...e,
         id: e.id ?? result?.id,
+        imageUrls: result?.imageUrls ?? e.imageUrls,
         previous: result ? result.previous : e.previous,
         settings: e.id === undefined && result ? result.settings : e.settings,
         sets: e.sets.map((s) => ({ ...s, id: s.id ?? setIds.get(s.key) })),

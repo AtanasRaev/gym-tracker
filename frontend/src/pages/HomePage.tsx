@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
-import { ArrowUpRight, Play, Plus } from 'lucide-react'
+import { ArrowUpRight, ChevronDown, Play, Plus, SlidersHorizontal } from 'lucide-react'
 import Plates from '../components/Plates'
 import { Link, useNavigate } from 'react-router'
 import { ApiError } from '../api/auth'
@@ -333,27 +333,33 @@ function VariantPicker({
 
   return (
     <details className="workout-variants">
-      <summary>Choose exercise variants</summary>
-      {workout.variantSlots.map((slot) => (
-        <label key={slot.id}>
-          {slot.variants[0].exerciseName}
-          <select
-            value={selections?.[slot.id]?.variantId ?? ''}
-            disabled={disabled}
-            onChange={(event) => {
-              const variant = slot.variants.find((item) => item.id === Number(event.target.value))
-              onSelect(slot.id, variant && { variantId: variant.id, exerciseId: variant.exerciseId })
-            }}
-          >
-            <option value="">Automatic rotation</option>
-            {slot.variants.map((variant, index) => (
-              <option key={variant.id} value={variant.id}>
-                {'ABC'[index]} · {variant.exerciseName}
-              </option>
-            ))}
-          </select>
-        </label>
-      ))}
+      <summary>
+        <SlidersHorizontal size={17} aria-hidden="true" />
+        <span>Choose exercise variants</span>
+        <ChevronDown className="workout-variants-chevron" size={17} aria-hidden="true" />
+      </summary>
+      <div className="workout-variant-fields">
+        {workout.variantSlots.map((slot) => (
+          <label key={slot.id}>
+            <span>{slot.variants[0].exerciseName}</span>
+            <select
+              value={selections?.[slot.id]?.variantId ?? ''}
+              disabled={disabled}
+              onChange={(event) => {
+                const variant = slot.variants.find((item) => item.id === Number(event.target.value))
+                onSelect(slot.id, variant && { variantId: variant.id, exerciseId: variant.exerciseId })
+              }}
+            >
+              <option value="">Automatic rotation</option>
+              {slot.variants.map((variant, index) => (
+                <option key={variant.id} value={variant.id}>
+                  {'ABC'[index]} · {variant.exerciseName}
+                </option>
+              ))}
+            </select>
+          </label>
+        ))}
+      </div>
     </details>
   )
 }

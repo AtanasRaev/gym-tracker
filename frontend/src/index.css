@@ -1999,26 +1999,58 @@ input[aria-invalid='true'] {
 .workout-variants {
   flex-basis: 100%;
   min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  font-size: .875rem;
 }
 
 .workout-variants summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 8px 12px;
+  border-radius: 11px;
   cursor: pointer;
+  list-style: none;
+  font-weight: 700;
+}
+
+.workout-variants summary::-webkit-details-marker { display: none }
+.workout-variants summary:hover { background: var(--tag-bg) }
+.workout-variants summary svg { color: var(--muted); flex: none }
+.workout-variants summary span { overflow-wrap: anywhere }
+.workout-variants-chevron { margin-left: auto }
+.workout-variants[open] .workout-variants-chevron { transform: rotate(180deg) }
+
+.workout-variant-fields {
+  display: grid;
+  gap: 12px;
+  padding: 12px;
+  border-top: 1px solid var(--border);
 }
 
 .workout-variants label {
   display: grid;
-  gap: 4px;
-  margin-top: 8px;
+  gap: 6px;
+  min-width: 0;
+  color: var(--muted);
+  font-weight: 650;
+  overflow-wrap: anywhere;
 }
 
 .workout-variants select {
   width: 100%;
-  padding: 8px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px 10px;
   border: 1px solid var(--border);
   border-radius: 8px;
-  color: inherit;
-  background: var(--surface);
+  color: var(--text);
+  background: var(--bg);
   font: inherit;
+  text-overflow: ellipsis;
 }
 
 /* Training workspace */
@@ -2069,9 +2101,6 @@ h1, h2, h3, .title-input { letter-spacing: -.035em; overflow-wrap: anywhere }
 .next-day-text p { color: #c3ccbd }
 .next-label { margin: 0; max-width: 70%; overflow-wrap: anywhere }
 .next-start { font-size: 1rem; margin-top: auto }
-.workout-variants { background: #12160fe6; border-radius: 12px; padding: 11px 14px; font-size: .87rem }
-.workout-variants summary { font-weight: 650; cursor: pointer }
-.workout-variants select { max-width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--border); padding: 8px; border-radius: 8px }
 .day-row { border-left: 1px solid var(--border); gap: 12px }
 .day-number, .day-number--small { color: var(--day-color); background: color-mix(in srgb,var(--day-color) 12%,#171a1c); border-radius: 12px }
 .home-heading { font-size: 1.15rem; margin-bottom: 14px }
@@ -2086,6 +2115,20 @@ h1, h2, h3, .title-input { letter-spacing: -.035em; overflow-wrap: anywhere }
 .log-stats { gap: 14px; font-size: .83rem; color: var(--muted); margin-top: 16px }
 .log-stats strong { color: var(--accent) }
 .log-stats span { margin-left: auto }
+.workout-images-toggle { display: inline-flex; align-items: center; gap: 6px }
+.workout-exercise-images {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(120px, 100%), 1fr));
+  gap: 8px;
+  max-width: 22rem;
+}
+.workout-exercise-images img {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: contain;
+  background: var(--tag-bg);
+  border-radius: 8px;
+}
 .panel { padding: 20px; gap: 10px }
 .exercise-title { font-size: 1.23rem; font-weight: 800 }
 .exercise-footer { gap: 12px }
@@ -2340,3 +2383,9 @@ button.chip { align-self: flex-start }
 .workout-confirm h2 { margin: 0; font-size: 1.2rem }
 .workout-confirm p { margin: 8px 0 20px; color: var(--muted) }
 .workout-confirm .save-bar-actions { justify-content: flex-end }
+
+.rest-complete { padding: clamp(18px, 5vw, 26px); text-align: center; box-shadow: 0 16px 60px #0008 }
+.rest-complete-time { margin: 4px 0 16px; color: var(--accent); font-size: 3rem; line-height: 1.15; font-weight: 800 }
+.rest-complete-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px }
+.rest-complete small { display: block; margin-top: 12px; color: var(--muted) }
+.rest-complete .link-button { margin-top: 8px }

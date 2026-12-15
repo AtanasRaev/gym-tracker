@@ -64,6 +64,65 @@ async function workout(t, finished = false) {
   return { page, api, button, kg: page.getByLabel('Set 1 kg'), reps: page.getByLabel('Set 1 reps') }
 }
 
+test('Exercise images start hidden and the workout remembers the display choice', async (t) => {
+  const { page, api, button } = await workout(t)
+  const press = api.session.exercises[0]
+  press.imageUrls = ['/press-setup.gif', '/press-finish.gif']
+  api.session.exercises.push({ ...press, id: 2, exerciseId: 8, exerciseName: 'Row', imageUrls: [] })
+  await page.route(/\/press-(setup|finish)\.gif$/, (route) => route.fulfill({
+    contentType: 'image/gif',
+    body: Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64'),
+  }))
+  await page.reload()
+  const images = page.getByRole('img', { name: /^Press, image/ })
+  await button('Show images').waitFor()
+  assert.equal(await images.count(), 0)
+  await button('Show images').click()
+  await images.first().waitFor()
+  assert.equal(await images.count(), 2)
+  await page.waitForFunction(() => Array.from(document.querySelectorAll('.workout-exercise-images img'))
+    .every((image) => image.naturalWidth > 0))
+  await page.reload()
+  await button('Hide images').click()
+  assert.equal(await images.count(), 0)
+  await page.reload()
+  await button('Show images').waitFor()
+  assert.equal(await images.count(), 0)
+  assert.deepEqual(api.events, [])
+})
+
+test('The variant picker fits a narrow screen and submits the selected exercise', async (t) => {
+  const { page, api, button } = await workout(t)
+  await page.setViewportSize({ width: 320, height: 740 })
+  const press = 'Barbell Incline Bench Press - Medium Grip'
+  await page.route('**/api/overview', (route) => route.fulfill({ json: {
+    activeProgram: { id: 1, name: 'Strength', nextWorkoutId: 1, workouts: [{
+      id: 1, name: 'Push', exerciseCount: 1, variantSlots: [{ id: 12, variants: [
+        { id: 2, exerciseId: 7, exerciseName: press },
+        { id: 3, exerciseId: 8, exerciseName: 'Dumbbell Bench Press' },
+      ] }],
+    }] },
+    programCount: 1, recentSessions: [],
+  } }))
+  let started
+  await page.route('**/api/sessions', (route) => {
+    if (route.request().method() !== 'POST') return route.fallback()
+    started = route.request().postDataJSON()
+    return route.fulfill({ json: api.session })
+  })
+  await page.goto('/')
+  const select = page.getByRole('combobox', { name: press })
+  await page.getByText('Choose exercise variants', { exact: true }).click()
+  assert.equal(await select.inputValue(), '')
+  const control = await select.boundingBox()
+  const picker = await page.locator('.workout-variants').boundingBox()
+  assert.ok(control.height >= 44 && control.x >= picker.x && control.x + control.width <= picker.x + picker.width)
+  await select.selectOption('3')
+  await button('Start Push').click()
+  await page.waitForURL('/sessions/1')
+  assert.deepEqual(started, { programWorkoutId: 1, variantSelections: { 12: { variantId: 3, exerciseId: 8 } } })
+})
+
 test('Finish waits for the current write and saves later edits with the assigned IDs', async (t) => {
   const { page, api, kg, button } = await workout(t)
   const gate = Promise.withResolvers()
@@ -127,6 +186,46 @@ for (const count of [true, false]) {
   })
 }
 
+test('Finish warns about blank exercises and lets the user finish anyway', async (t) => {
+  const { page, api, button } = await workout(t)
+  const press = api.session.exercises[0]
+  Object.assign(press, { slotId: 40, variant: 0, selected: true })
+  press.sets[0].targetReps = 6
+  api.session.exercises.push(
+    { ...press, id: 2, exerciseId: 8, exerciseName: 'Push-ups', variant: 1, selected: false,
+      sets: [{ id: 21, reps: null, kg: null, completed: false }] },
+    { ...press, id: 3, exerciseId: 9, exerciseName: 'Row', variant: null, slotId: null,
+      sets: [{ id: 31, reps: null, kg: null, completed: false }, { id: 32, reps: 8, kg: 0, completed: true }] },
+    { ...press, id: 4, exerciseId: 10, exerciseName: 'Curl', variant: null, slotId: null,
+      sets: [{ id: 41, reps: null, kg: 5, completed: false }] },
+    { ...press, id: 5, exerciseId: 11, exerciseName: 'Squat', variant: null, slotId: null,
+      sets: [{ id: 51, reps: null, kg: null, completed: false }] },
+  )
+  await page.reload()
+  const pressPanel = page.locator('section').filter({ has: button('Remove Press') })
+  await pressPanel.getByRole('button', { name: 'Set 1 done', exact: true }).click()
+  await pressPanel.getByLabel('Set 1 kg').fill('')
+  await pressPanel.getByLabel('Set 1 reps').fill('')
+
+  await button('Finish workout').click()
+  const warning = page.getByRole('alert').filter({ hasText: 'You skipped these exercises.' })
+  await warning.waitFor()
+  assert.deepEqual(await warning.getByRole('listitem').allTextContents(), ['Press', 'Squat'])
+  await button('Cancel').click()
+  await warning.waitFor({ state: 'hidden' })
+  assert.equal(new URL(page.url()).pathname, '/sessions/1')
+  assert.equal(api.events.includes('finish'), false)
+
+  await button('Finish workout').click()
+  await button('Finish anyway').click()
+  await page.waitForURL('/')
+  assert.equal(api.events.at(-1), 'finish')
+  assert.deepEqual(api.writes.at(-1).exercises.flatMap((exercise) => exercise.sets).filter((set) => [11, 51].includes(set.id)), [
+    { id: 11, reps: null, kg: null, completed: false },
+    { id: 51, reps: null, kg: null, completed: false },
+  ])
+})
+
 test('Delete waits for a pending write and cancels queued edits', async (t) => {
   const { page, api, kg, button } = await workout(t)
   const gate = Promise.withResolvers()
@@ -161,7 +260,7 @@ test('A missing workout opens History after sign-in', async (t) => {
   await page.getByText('No workouts logged yet.').waitFor()
 })
 
-test('Rest continues after reload and has an in-app alert on HTTP', async (t) => {
+test('Rest continues after reload and opens a centered dialog on HTTP when it ends', async (t) => {
   const { page, button } = await workout(t)
   await page.addInitScript(() => Object.defineProperty(window, 'isSecureContext', { value: false }))
   await page.reload()
@@ -171,8 +270,17 @@ test('Rest continues after reload and has an in-app alert on HTTP', async (t) =>
   await button('Start rest').click()
   await page.getByText(/In-app alert only/).waitFor()
   await page.reload()
-  await page.getByText('Rest complete').waitFor()
-  await button('Dismiss').click()
+  const dialog = page.getByRole('dialog', { name: 'Rest complete' })
+  await dialog.getByText('0:00', { exact: true }).waitFor()
+  const box = await dialog.boundingBox()
+  const { width, height } = page.viewportSize()
+  assert.ok(Math.abs(box.x + box.width / 2 - width / 2) <= 1)
+  assert.ok(Math.abs(box.y + box.height / 2 - height / 2) <= 1)
+  assert.equal(await dialog.evaluate((element) => element.matches(':modal')), true)
+  await dialog.getByRole('button', { name: '+15 s', exact: true }).click()
+  await dialog.waitFor({ state: 'hidden' })
+  await page.getByRole('timer').waitFor()
+  await button('Stop').click()
   assert.equal(await page.locator('.rest-timer').count(), 0)
 })
 
@@ -223,7 +331,7 @@ test('Rest and team notifications stay independent when both use browser permiss
     await page.getByRole('dialog').getByText('Done', { exact: true }).click()
     await button('Start rest').click()
     await page.clock.fastForward(2500)
-    await page.getByText('Rest complete', { exact: true }).waitFor()
+    await page.getByRole('dialog', { name: 'Rest complete' }).getByRole('button', { name: 'Dismiss' }).click()
     return page.evaluate(() => window.testNotifications)
   }
 
@@ -296,6 +404,8 @@ test('Rest plays three beeps on HTTP and can stop the sound early', async (t) =>
   await button('Stop sound').waitFor()
   await button('Stop sound').waitFor({ state: 'hidden' })
   assert.deepEqual(await page.evaluate(() => [window.restBeepCount, window.restSoundStopped]), [3, false])
+  await page.keyboard.press('Escape')
+  await page.getByRole('dialog', { name: 'Rest complete' }).waitFor({ state: 'hidden' })
 })
 
 test('Viewing another variation in History does not change rotation', async (t) => {

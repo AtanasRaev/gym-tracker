@@ -1,6 +1,7 @@
 package com.gymtracker.backend.web
 
 import com.gymtracker.backend.database.model.Exercise
+import com.gymtracker.backend.database.model.ExerciseImage
 import com.gymtracker.backend.database.model.ProgramExercise
 import com.gymtracker.backend.database.model.ProgramSet
 import com.gymtracker.backend.database.model.ProgramWorkout
@@ -112,6 +113,11 @@ class WorkoutSessionApiTest {
 
     @Test
     fun `start copies the plan and shows the last time of each exercise from any workout`() {
+        val imageId = UUID.randomUUID()
+        val setupImage = "https://example.test/squat-setup.jpg"
+        val finishImage = "https://example.test/squat-finish.jpg"
+        squat.images += ExerciseImage(publicId = "$imageId-finish", url = finishImage, position = 1)
+        squat.images += ExerciseImage(publicId = "$imageId-setup", url = setupImage, position = 0)
         history(alice, "Legs B", daysAgo = 9, finished = true, exercise = squat, sets = listOf(Triple(5, "90", true)))
         // The latest finished session with squat. The set that was not completed is left out.
         history(
@@ -131,6 +137,8 @@ class WorkoutSessionApiTest {
             .andExpect(jsonPath("$.name").value("Legs A"))
             .andExpect(jsonPath("$.finishedAt").doesNotExist())
             .andExpect(jsonPath("$.exercises[0].exerciseName").value("Squat"))
+            .andExpect(jsonPath("$.exercises[0].imageUrls[0]").value(setupImage))
+            .andExpect(jsonPath("$.exercises[0].imageUrls[1]").value(finishImage))
             .andExpect(jsonPath("$.exercises[0].sets.length()").value(2))
             .andExpect(jsonPath("$.exercises[0].sets[0].targetReps").value(5))
             .andExpect(jsonPath("$.exercises[0].sets[0].reps").isEmpty())
@@ -183,6 +191,7 @@ class WorkoutSessionApiTest {
                 .andExpect(jsonPath("$.exercises[0].sets[0].kg").value(102.5))
                 .andExpect(jsonPath("$.exercises[0].sets[1].completed").value(false))
                 .andExpect(jsonPath("$.exercises[1].exerciseName").value("Bench Press"))
+                .andExpect(jsonPath("$.exercises[1].imageUrls").isEmpty())
         )
         val firstCompletedAt = saved.at("/exercises/0/sets/0/completedAt").asString()
 

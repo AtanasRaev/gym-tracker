@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 
 import { notificationWorker } from '../api/notifications'
 import { RestContext } from './useRestTimer'
@@ -41,6 +41,10 @@ function readTimer(key: string): Timer | null {
   }
 }
 
+function secondsLeft(timer: Timer) {
+  return Math.max(0, Math.ceil((timer.end - Date.now()) / 1000))
+}
+
 function prepareAudio(audio: AudioContext | null) {
   try {
     audio ??= new AudioContext()
@@ -75,13 +79,52 @@ function playRestSound(audio: AudioContext | null) {
   return tone
 }
 
+function RestCompleteDialog({ onDismiss, onExtend, onStopSound, children }: {
+  onDismiss: () => void
+  onExtend: () => void
+  onStopSound?: () => void
+  children: ReactNode
+}) {
+  const ref = useRef<HTMLDialogElement>(null)
+
+  useLayoutEffect(() => {
+    const dialog = ref.current!
+    dialog.showModal()
+    return () => dialog.close()
+  }, [])
+
+  return (
+    <dialog
+      ref={ref}
+      className="workout-confirm rest-complete"
+      aria-labelledby="rest-complete-title"
+      aria-describedby="rest-complete-time"
+      onCancel={(event) => {
+        event.preventDefault()
+        onDismiss()
+      }}
+    >
+      <h2 id="rest-complete-title">Rest complete</h2>
+      <div className="rest-complete-time" id="rest-complete-time"><time dateTime="PT0S">0:00</time></div>
+      <div className="rest-complete-actions">
+        {onStopSound && (
+          <button type="button" className="button button--ghost" onClick={onStopSound}>Stop sound</button>
+        )}
+        <button type="button" className="button button--ghost" onClick={onExtend}>+15 s</button>
+        <button type="button" className="button button--primary" onClick={onDismiss} autoFocus>Dismiss</button>
+      </div>
+      {children}
+    </dialog>
+  )
+}
+
 export function RestProvider({ userId, children }: { userId: string; children: ReactNode }) {
   const key = 'rest-' + userId
   const [timer, setTimer] = useState<Timer | null>(() => readTimer(key))
   const [access, setAccess] = useState(permission)
   const [notificationsEnabled, setNotificationsEnabled] = useState(readNotificationPreference)
   const [requestingPermission, setRequestingPermission] = useState(false)
-  const [remaining, setRemaining] = useState(0)
+  const [remaining, setRemaining] = useState(() => timer ? secondsLeft(timer) : 0)
   const [soundPlaying, setSoundPlaying] = useState(false)
   const notified = useRef<number | null>(null)
   const audio = useRef<AudioContext | null>(null)
@@ -137,7 +180,7 @@ export function RestProvider({ userId, children }: { userId: string; children: R
 
     let interval: number | undefined
     const tick = () => {
-      const seconds = Math.max(0, Math.ceil((timer.end - Date.now()) / 1000))
+      const seconds = secondsLeft(timer)
       setRemaining(seconds)
       if (!seconds) {
         window.clearInterval(interval)
@@ -223,47 +266,53 @@ export function RestProvider({ userId, children }: { userId: string; children: R
     setTimer((current) => (current?.sessionId === sessionId ? null : current))
   }
 
+  const notificationHelp = (
+    <>
+      {!notificationsEnabled && (access === 'default' || access === 'granted') && (
+        <button
+          type="button"
+          className="link-button"
+          disabled={requestingPermission}
+          onClick={() => void setRestNotifications(true)}
+        >
+          Enable rest notifications
+        </button>
+      )}
+      {access === 'insecure' && <small>In-app alert only. Open this site over HTTPS for notifications.</small>}
+      {access === 'denied' && <small>Allow notifications in your browser settings for alerts outside the app.</small>}
+      {access === 'unsupported' && <small>Keep this page open for the rest alert.</small>}
+    </>
+  )
+
   return (
     <RestContext.Provider value={{
       start,
       stop,
       notifications: { enabled: notificationsEnabled, access, requesting: requestingPermission, setEnabled: setRestNotifications },
     }}>
-      {timer && (
+      {timer && remaining > 0 && (
         <aside className="rest-timer">
           <div className="toolbar">
-            {remaining ? (
-              <strong role="timer">
-                Rest {Math.floor(remaining / 60)}:{String(remaining % 60).padStart(2, '0')}
-              </strong>
-            ) : (
-              <strong role="status">Rest complete</strong>
-            )}
+            <strong role="timer">
+              Rest {Math.floor(remaining / 60)}:{String(remaining % 60).padStart(2, '0')}
+            </strong>
             <span className="spacer" />
-            {soundPlaying && (
-              <button className="chip" onClick={stopSound}>Stop sound</button>
-            )}
             <button className="chip" onClick={() => start(timer.sessionId, remaining + 15)}>
               +15 s
             </button>
-            <button className="chip" onClick={() => stop(timer.sessionId)}>
-              {remaining ? 'Stop' : 'Dismiss'}
-            </button>
+            <button className="chip" onClick={() => stop(timer.sessionId)}>Stop</button>
           </div>
-          {!notificationsEnabled && (access === 'default' || access === 'granted') && (
-            <button
-              type="button"
-              className="link-button"
-              disabled={requestingPermission}
-              onClick={() => void setRestNotifications(true)}
-            >
-              Enable rest notifications
-            </button>
-          )}
-          {access === 'insecure' && <small>In-app alert only. Open this site over HTTPS for notifications.</small>}
-          {access === 'denied' && <small>Allow notifications in your browser settings for alerts outside the app.</small>}
-          {access === 'unsupported' && <small>Keep this page open for the rest alert.</small>}
+          {notificationHelp}
         </aside>
+      )}
+      {timer && remaining === 0 && (
+        <RestCompleteDialog
+          onDismiss={() => stop(timer.sessionId)}
+          onExtend={() => start(timer.sessionId, 15)}
+          onStopSound={soundPlaying ? stopSound : undefined}
+        >
+          {notificationHelp}
+        </RestCompleteDialog>
       )}
       {children}
     </RestContext.Provider>

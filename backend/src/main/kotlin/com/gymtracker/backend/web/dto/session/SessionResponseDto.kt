@@ -34,6 +34,7 @@ data class SessionExerciseResponseDto(
     val id: Long,
     val exerciseId: Long,
     val exerciseName: String,
+    val imageUrls: List<String>,
     val position: Int,
     /** The program variant: 0 = A, 1 = B, 2 = C. Null when the slot has no alternates. */
     val variant: Int?,

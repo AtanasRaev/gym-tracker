@@ -40,6 +40,7 @@ export interface SessionExercise {
   id: number
   exerciseId: number
   exerciseName: string
+  imageUrls?: string[]
   position: number
   /** The program variant: 0 = A, 1 = B, 2 = C. Null when the slot has no alternates. */
   variant: number | null
