@@ -1,0 +1,10 @@
+{
+  "id": "/",
+  "name": "Gym Tracker",
+  "short_name": "Gym Tracker",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#101113",
+  "theme_color": "#101113",
+  "icons": [{ "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

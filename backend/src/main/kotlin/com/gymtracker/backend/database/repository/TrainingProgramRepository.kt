@@ -1,7 +1,9 @@
 package com.gymtracker.backend.database.repository
 
 import com.gymtracker.backend.database.model.TrainingProgram
+import jakarta.persistence.LockModeType
 import org.springframework.data.jpa.repository.JpaRepository
+import org.springframework.data.jpa.repository.Lock
 import org.springframework.data.jpa.repository.Modifying
 import org.springframework.data.jpa.repository.Query
 import org.springframework.stereotype.Repository
@@ -12,6 +14,10 @@ interface TrainingProgramRepository : JpaRepository<TrainingProgram, Long> {
     fun findAllByUserIdOrderByUpdatedAtDesc(userId: UUID): List<TrainingProgram>
 
     fun findByIdAndUserId(id: Long, userId: UUID): TrainingProgram?
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT p FROM TrainingProgram p WHERE p.id = :id AND p.user.id = :userId")
+    fun lockOwned(id: Long, userId: UUID): TrainingProgram?
 
     fun findFirstByUserIdAndActiveIsTrue(userId: UUID): TrainingProgram?
 

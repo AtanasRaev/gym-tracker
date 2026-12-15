@@ -1,6 +1,9 @@
 package com.gymtracker.backend.config
 
 import com.gymtracker.backend.service.AuthenticationService
+import com.gymtracker.backend.service.PUSH_SUBSCRIPTION_COOKIE
+import com.gymtracker.backend.service.PushSubscriptions
+import com.gymtracker.backend.service.pushSubscriptionId
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.http.HttpMethod
@@ -31,7 +34,8 @@ class SecurityConfig {
         securityContextRepository: SecurityContextRepository,
         csrfTokenRepository: CsrfTokenRepository,
         authenticationService: AuthenticationService,
-        jsonMapper: JsonMapper
+        jsonMapper: JsonMapper,
+        pushSubscriptions: PushSubscriptions
     ): SecurityFilterChain {
 
         http
@@ -104,7 +108,10 @@ class SecurityConfig {
                     .logoutUrl("/auth/logout")
                     .invalidateHttpSession(true)
                     .clearAuthentication(true)
-                    .deleteCookies("JSESSIONID")
+                    .addLogoutHandler { request, _, account ->
+                        if (account != null) pushSubscriptions.disable(account.name, request.pushSubscriptionId())
+                    }
+                    .deleteCookies("JSESSIONID", PUSH_SUBSCRIPTION_COOKIE)
                     .logoutSuccessHandler { _, response, _ ->
                         response.status =
                             HttpStatus.NO_CONTENT.value()

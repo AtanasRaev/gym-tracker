@@ -176,6 +176,80 @@ test('Rest continues after reload and has an in-app alert on HTTP', async (t) =>
   assert.equal(await page.locator('.rest-timer').count(), 0)
 })
 
+test('Rest and team notifications stay independent when both use browser permission', async (t) => {
+  const { page, button } = await workout(t)
+  let teamEnabled = false
+  const teamWrites = []
+  await page.route('**/api/notifications/push', (route) => {
+    const method = route.request().method()
+    if (method === 'GET') return route.fulfill({ json: { publicKey: 'test-key', enabled: teamEnabled } })
+    teamEnabled = method === 'PUT'
+    teamWrites.push(method)
+    return route.fulfill({ status: 204 })
+  })
+  await page.addInitScript(() => {
+    Object.defineProperty(Notification, 'permission', { get: () => localStorage.getItem('test-browser-permission') || 'default' })
+    Notification.requestPermission = async () => {
+      localStorage.setItem('test-browser-permission', 'granted')
+      return 'granted'
+    }
+    window.testNotifications = []
+    const subscription = { toJSON: () => ({ endpoint: 'test-endpoint' }), unsubscribe: async () => true }
+    const registration = {
+      pushManager: { getSubscription: async () => null, subscribe: async () => subscription },
+      showNotification: async (title) => window.testNotifications.push(title),
+    }
+    navigator.serviceWorker.register = async () => registration
+    Object.defineProperty(navigator.serviceWorker, 'ready', { get: () => Promise.resolve(registration) })
+  })
+
+  const rest = page.getByRole('switch', { name: 'Rest timer', exact: true })
+  const team = page.getByRole('switch', { name: 'Team training times', exact: true })
+  const teamOn = page.getByRole('switch', { name: 'Team training times', exact: true, checked: true })
+  const teamOff = page.getByRole('switch', { name: 'Team training times', exact: true, checked: false })
+  await page.goto('/notifications')
+  await team.click()
+  await teamOn.waitFor()
+  assert.equal(await rest.isChecked(), false)
+  await page.reload()
+  await teamOn.waitFor()
+  assert.equal(await rest.isChecked(), false)
+  await page.clock.install()
+
+  async function finishRest() {
+    await page.goto('/sessions/1')
+    await page.getByRole('button', { name: /^Rest for Press,/ }).click()
+    await page.getByRole('spinbutton', { name: 'Seconds' }).getByText('02', { exact: true }).click()
+    await page.getByRole('dialog').getByText('Done', { exact: true }).click()
+    await button('Start rest').click()
+    await page.clock.fastForward(2500)
+    await page.getByText('Rest complete', { exact: true }).waitFor()
+    return page.evaluate(() => window.testNotifications)
+  }
+
+  assert.deepEqual(await finishRest(), [])
+  await page.getByRole('link', { name: 'Notifications', exact: true }).click()
+  await rest.check()
+  await team.click()
+  await teamOff.waitFor()
+  assert.equal(await rest.isChecked(), true)
+  assert.deepEqual(teamWrites, ['PUT', 'DELETE'])
+  assert.deepEqual(await finishRest(), ['Rest complete'])
+
+  await page.getByRole('link', { name: 'Notifications', exact: true }).click()
+  await team.click()
+  await teamOn.waitFor()
+  await rest.uncheck()
+  assert.equal(await team.isChecked(), true)
+  assert.deepEqual(teamWrites, ['PUT', 'DELETE', 'PUT'])
+  assert.deepEqual(await finishRest(), [])
+
+  // A browser that allowed rest notifications before this setting existed keeps them on.
+  await page.evaluate(() => localStorage.removeItem('gym-tracker-rest-notifications'))
+  await page.goto('/notifications')
+  assert.equal(await rest.isChecked(), true)
+})
+
 test('Rest plays three beeps on HTTP and can stop the sound early', async (t) => {
   const { page, button } = await workout(t)
   await page.addInitScript(() => {

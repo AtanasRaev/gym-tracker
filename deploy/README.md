@@ -52,18 +52,58 @@ Before the first start, check the port is free: `sudo ss -lntp 'sport = :3004'`.
 
 ## Rest alerts
 
-Use the HTTPS address from Tailscale Serve or the localhost address from the SSH tunnel.
+Use the HTTPS address from Cloudflare Tunnel or Tailscale Serve. You can also use
+the localhost address from the SSH tunnel.
 An HTTP address on the Pi supports only the alert in the app.
 
-1. Open a workout.
-2. Enter the rest time in seconds.
-3. Select **Start rest**.
-4. Select **Enable notifications** if the button appears.
-5. Give the browser permission to show notifications.
+1. Select the **Notifications** bell in the header.
+2. Turn on **Rest timer**.
+3. Give the browser permission to show notifications.
+4. Open a workout and select **Start rest**.
+
+The sound and in-app rest alert also work with the **Rest timer** switch off.
 
 Keep the tab open. If the device suspends the tab, the alert can be late.
 The timer uses the end time to calculate the remaining time when the tab opens again.
 If you denied permission, change the notification setting for this site in your browser.
+
+## Team notifications
+
+Run this once in the Pi checkout after you deploy the notification update. It
+adds a Web Push key pair to `.env`. Use your public HTTPS address for
+`WEB_PUSH_SUBJECT`.
+
+```bash
+(
+  set -euo pipefail
+  if grep -q '^WEB_PUSH_PRIVATE_KEY=.' .env; then
+    printf '%s\n' 'A Web Push key pair is already configured.'
+    exit 1
+  fi
+  chmod 600 .env
+  key_file=$(mktemp)
+  trap 'rm -f -- "$key_file"' EXIT
+  openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:prime256v1 -out "$key_file"
+  public_key=$(openssl pkey -in "$key_file" -pubout -outform DER | openssl base64 -A | tr '+/' '-_' | tr -d '=')
+  private_key=$(openssl pkcs8 -topk8 -nocrypt -in "$key_file" -outform DER | openssl base64 -A | tr '+/' '-_' | tr -d '=')
+  sed -i '/^WEB_PUSH_\(SUBJECT\|PUBLIC_KEY\|PRIVATE_KEY\)=/d' .env
+  printf '\nWEB_PUSH_SUBJECT=https://gym.devaxis.dev\nWEB_PUSH_PUBLIC_KEY=%s\nWEB_PUSH_PRIVATE_KEY=%s\n' "$public_key" "$private_key" >> .env
+)
+docker compose up -d backend
+```
+
+Keep the same key pair when you redeploy. Keep `.env` private.
+
+1. Open Gym Tracker over HTTPS and sign in.
+2. On iPhone or iPad, add Gym Tracker to the Home Screen and open it there.
+3. Select the **Notifications** bell in the header. Turn on **Team training times**.
+4. Give your browser permission to show notifications.
+5. Close the app and ask another member of your team to propose a training time.
+6. Tap the notification and check that it opens the correct week in the team schedule.
+
+Turn off **Team training times** to stop these alerts on this browser. The
+**Rest timer** switch controls rest notifications separately. Sign out to remove
+the browser from the account's team push subscriptions.
 
 ## Day to day
 

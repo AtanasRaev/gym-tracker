@@ -49,3 +49,7 @@ gym-api:
 exercise-import:
   # Seed the exercise catalog in the background on first start (when none is imported yet).
   on-startup: true
+web-push:
+  subject: ${WEB_PUSH_SUBJECT:}
+  public-key: ${WEB_PUSH_PUBLIC_KEY:}
+  private-key: ${WEB_PUSH_PRIVATE_KEY:}

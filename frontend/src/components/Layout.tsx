@@ -1,4 +1,4 @@
-import { House, CalendarDays, History, Dumbbell, LogOut } from 'lucide-react'
+import { Bell, House, CalendarDays, History, Dumbbell, LogOut, Users } from 'lucide-react'
 import { RestProvider } from './RestTimer'
 import { useState } from 'react'
 import { Link, NavLink, Outlet, ScrollRestoration } from 'react-router'
@@ -48,6 +48,10 @@ export default function Layout() {
                   <History />
                   History
                 </NavLink>
+                <NavLink to="/teams">
+                  <Users />
+                  Teams
+                </NavLink>
                 <NavLink to="/exercises">
                   <Dumbbell />
                   Exercises
@@ -66,6 +70,9 @@ export default function Layout() {
               {user ? (
                 <>
                   <span className="site-user">{user.username}</span>
+                  <NavLink to="/notifications" className="icon-button" aria-label="Notifications" title="Notifications">
+                    <Bell size={18} />
+                  </NavLink>
                   <button type="button" className="button button--ghost" onClick={handleSignOut} disabled={signingOut}>
                     <LogOut size={16} />
                     Sign out

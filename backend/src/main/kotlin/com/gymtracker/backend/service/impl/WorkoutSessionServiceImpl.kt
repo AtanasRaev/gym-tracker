@@ -198,7 +198,7 @@ class WorkoutSessionServiceImpl(
         }
         sessionExercise.selected = sessionExercise.slotId == null || (request.selected ?: sessionExercise.selected)
         sessionExercise.supersetNext = request.supersetNext
-        sessionExercise.restSeconds = request.restSeconds ?: sessionExercise.restSeconds
+        sessionExercise.restSeconds = if (request.clearRest) null else request.restSeconds ?: sessionExercise.restSeconds
         sessionExercise.exercise = exercises.getValue(request.exerciseId!!)
         sessionExercise.position = position
         syncChildren(

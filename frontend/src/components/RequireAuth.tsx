@@ -7,6 +7,6 @@ export default function RequireAuth() {
   const location = useLocation()
 
   if (loading) return <main className="container" aria-busy="true" />
-  if (!user) return <Navigate to="/sign-in" replace state={{ from: location.pathname }} />
+  if (!user) return <Navigate to="/sign-in" replace state={{ from: location.pathname + location.search + location.hash }} />
   return <Outlet />
 }

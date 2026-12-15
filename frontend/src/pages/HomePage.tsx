@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties } from 'react'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { ArrowUpRight, Play, Plus } from 'lucide-react'
 import Plates from '../components/Plates'
 import { Link, useNavigate } from 'react-router'
@@ -23,6 +23,8 @@ export default function HomePage() {
   const [programs, setPrograms] = useState<ProgramSummary[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [workoutToStart, setWorkoutToStart] = useState<OverviewWorkout | null>(null)
+  const skipConfirmation = useRef<HTMLDialogElement>(null)
   const [variantSelections, setVariantSelections] = useState<Record<number, Record<number, VariantSelection>>>({})
   const [reload, setReload] = useState(0)
 
@@ -40,6 +42,10 @@ export default function HomePage() {
       })
     return () => controller.abort()
   }, [reload])
+
+  useEffect(() => {
+    if (workoutToStart) skipConfirmation.current?.showModal()
+  }, [workoutToStart])
 
   async function start(workoutId?: number) {
     setBusy(true)
@@ -167,7 +173,10 @@ export default function HomePage() {
                         className="button button--ghost day-row-start"
                         disabled={busy}
                         aria-label={`Start ${workout.name}`}
-                        onClick={() => start(workout.id)}
+                        onClick={() => {
+                          if (next) setWorkoutToStart(workout)
+                          else void start(workout.id)
+                        }}
                       >
                         Start <ArrowUpRight size={17} />
                       </button>
@@ -273,6 +282,38 @@ export default function HomePage() {
           )}
         </section>
       </div>
+
+      <dialog
+        ref={skipConfirmation}
+        className="workout-confirm"
+        aria-labelledby="skip-workout-title"
+        aria-describedby="skip-workout-detail"
+        onClose={() => setWorkoutToStart(null)}
+      >
+        <h2 id="skip-workout-title">Skip the next workout?</h2>
+        {next && workoutToStart && (
+          <p id="skip-workout-detail">
+            {next.name} is next in your program. Skip it and start {workoutToStart.name}?
+          </p>
+        )}
+        <div className="save-bar-actions">
+          <button type="button" className="button button--ghost" onClick={() => skipConfirmation.current?.close()}>
+            Cancel
+          </button>
+          <button
+            type="button"
+            className="button button--primary"
+            disabled={busy || !workoutToStart}
+            onClick={() => {
+              if (!workoutToStart) return
+              skipConfirmation.current?.close()
+              void start(workoutToStart.id)
+            }}
+          >
+            Skip and start
+          </button>
+        </div>
+      </dialog>
     </main>
   )
 }

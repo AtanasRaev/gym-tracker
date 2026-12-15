@@ -1,19 +1,31 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react'
 
+import { notificationWorker } from '../api/notifications'
 import { RestContext } from './useRestTimer'
 
 type Timer = { sessionId: number; end: number }
-function permission() {
+const notificationPreference = 'gym-tracker-rest-notifications'
+
+function permission(): NotificationPermission | 'insecure' | 'unsupported' {
   if (!window.isSecureContext) return 'insecure'
   return 'Notification' in window ? Notification.permission : 'unsupported'
+}
+
+function readNotificationPreference() {
+  try {
+    const saved = localStorage.getItem(notificationPreference)
+    // Keep rest notifications on for browsers that already allowed them before this preference existed.
+    return saved === null ? permission() === 'granted' : saved === 'on'
+  } catch {
+    return false
+  }
 }
 
 async function notify(sessionId: number) {
   if (permission() !== 'granted') return
   const options = { body: 'Time for your next set.', tag: 'rest', data: { sessionId } }
   if ('serviceWorker' in navigator) {
-    await navigator.serviceWorker.register('/rest-worker.js')
-    const registration = await navigator.serviceWorker.ready
+    const registration = await notificationWorker()
     await registration.showNotification('Rest complete', options)
   } else {
     new Notification('Rest complete', options)
@@ -67,11 +79,39 @@ export function RestProvider({ userId, children }: { userId: string; children: R
   const key = 'rest-' + userId
   const [timer, setTimer] = useState<Timer | null>(() => readTimer(key))
   const [access, setAccess] = useState(permission)
+  const [notificationsEnabled, setNotificationsEnabled] = useState(readNotificationPreference)
+  const [requestingPermission, setRequestingPermission] = useState(false)
   const [remaining, setRemaining] = useState(0)
   const [soundPlaying, setSoundPlaying] = useState(false)
   const notified = useRef<number | null>(null)
   const audio = useRef<AudioContext | null>(null)
   const activeSound = useRef<{ sessionId: number; tone: OscillatorNode } | null>(null)
+  const notifyRestComplete = useEffectEvent((sessionId: number) => {
+    if (notificationsEnabled) void notify(sessionId).catch(() => setAccess('unsupported'))
+  })
+
+  useEffect(() => {
+    try {
+      // Save the initial choice before a team subscription can grant browser permission.
+      if (localStorage.getItem(notificationPreference) === null) {
+        localStorage.setItem(notificationPreference, notificationsEnabled ? 'on' : 'off')
+      }
+    } catch {
+      /* Keep the preference in this tab when storage is unavailable. */
+    }
+    function syncPreference(event: StorageEvent) {
+      if (event.key === notificationPreference) setNotificationsEnabled(event.newValue === 'on')
+    }
+    function syncPermission() {
+      setAccess(permission())
+    }
+    window.addEventListener('storage', syncPreference)
+    window.addEventListener('focus', syncPermission)
+    return () => {
+      window.removeEventListener('storage', syncPreference)
+      window.removeEventListener('focus', syncPermission)
+    }
+  }, [notificationsEnabled])
 
   useEffect(() => () => {
     const context = audio.current
@@ -110,7 +150,7 @@ export function RestProvider({ userId, children }: { userId: string; children: R
         }
         notified.current = timer.end
         navigator.vibrate?.([150, 100, 150])
-        void notify(timer.sessionId).catch(() => setAccess('unsupported'))
+        notifyRestComplete(timer.sessionId)
         const tone = playRestSound(audio.current)
         if (tone) {
           activeSound.current = { sessionId: timer.sessionId, tone }
@@ -132,6 +172,34 @@ export function RestProvider({ userId, children }: { userId: string; children: R
       document.removeEventListener('click', enableSound, true)
     }
   }, [timer, key])
+
+  async function setRestNotifications(enabled: boolean) {
+    if (enabled) {
+      const current = permission()
+      setAccess(current)
+      if (current === 'insecure' || current === 'unsupported') return
+      if (current !== 'granted') {
+        setRequestingPermission(true)
+        try {
+          const result = await Notification.requestPermission()
+          setAccess(result)
+          if (result !== 'granted') return
+        } catch {
+          setAccess('unsupported')
+          return
+        } finally {
+          setRequestingPermission(false)
+        }
+      }
+    }
+
+    setNotificationsEnabled(enabled)
+    try {
+      localStorage.setItem(notificationPreference, enabled ? 'on' : 'off')
+    } catch {
+      /* Keep the preference in this tab when storage is unavailable. */
+    }
+  }
 
   function stopSound() {
     const sound = activeSound.current
@@ -156,7 +224,11 @@ export function RestProvider({ userId, children }: { userId: string; children: R
   }
 
   return (
-    <RestContext.Provider value={{ start, stop }}>
+    <RestContext.Provider value={{
+      start,
+      stop,
+      notifications: { enabled: notificationsEnabled, access, requesting: requestingPermission, setEnabled: setRestNotifications },
+    }}>
       {timer && (
         <aside className="rest-timer">
           <div className="toolbar">
@@ -178,16 +250,14 @@ export function RestProvider({ userId, children }: { userId: string; children: R
               {remaining ? 'Stop' : 'Dismiss'}
             </button>
           </div>
-          {access === 'default' && (
+          {!notificationsEnabled && (access === 'default' || access === 'granted') && (
             <button
+              type="button"
               className="link-button"
-              onClick={() =>
-                void Notification.requestPermission()
-                  .then(setAccess)
-                  .catch(() => setAccess('unsupported'))
-              }
+              disabled={requestingPermission}
+              onClick={() => void setRestNotifications(true)}
             >
-              Enable notifications
+              Enable rest notifications
             </button>
           )}
           {access === 'insecure' && <small>In-app alert only. Open this site over HTTPS for notifications.</small>}

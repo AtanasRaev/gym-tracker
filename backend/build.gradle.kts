@@ -22,6 +22,7 @@ repositories {
 
 dependencies {
     implementation("com.cloudinary:cloudinary-http5:2.3.0")
+    implementation("com.interaso:webpush:1.2.0")
     implementation("org.springframework.boot:spring-boot-starter-actuator")
     implementation("org.springframework.boot:spring-boot-starter-data-jpa")
     implementation("org.springframework.boot:spring-boot-starter-flyway")
