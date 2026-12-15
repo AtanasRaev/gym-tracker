@@ -1,3 +1,4 @@
+import { useLiveUpdates } from '../live'
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { fetchTeamTimes, proposeTeamTime, setTeamAttendance, type TeamTime } from '../api/teams'
@@ -34,13 +35,14 @@ export default function TeamSchedule({ teamId, initialTime }: { teamId: string; 
     if (initialTime && Number.isFinite(Date.parse(initialTime))) schedule.current?.scrollIntoView()
   }, [initialTime])
 
+  const { revision: live } = useLiveUpdates(['teams'])
   useEffect(() => {
     const controller = new AbortController()
     fetchTeamTimes(teamId, week, addDays(week, 7), controller.signal).then(setTimes).catch((err: Error) => {
       if (!controller.signal.aborted) setLoadError(err.message)
     })
     return () => controller.abort()
-  }, [teamId, week, revision])
+  }, [live, teamId, week, revision])
 
   function refresh() {
     setLoadError('')

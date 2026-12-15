@@ -1,3 +1,4 @@
+import { useLiveUpdates } from '../live'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import {
@@ -15,13 +16,14 @@ export default function TeamSuggestions({ teamId, training }: { teamId: string; 
   const [error, setError] = useState('')
   const [status, setStatus] = useState('')
 
+  const { revision: live } = useLiveUpdates(['teams'])
   useEffect(() => {
     const controller = new AbortController()
     fetchTrainingSuggestions(teamId, training.id, controller.signal).then(setItems).catch((err: Error) => {
       if (!controller.signal.aborted) setError(err.message)
     })
     return () => controller.abort()
-  }, [teamId, training.id])
+  }, [live, teamId, training.id])
 
   async function openReview(id: string) {
     setError('')

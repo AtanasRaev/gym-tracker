@@ -21,7 +21,7 @@ import java.time.Duration
 @RestController
 @RequestMapping("/api/notifications/push")
 class PushSubscriptionController(private val subscriptions: PushSubscriptions) {
-    data class Settings(val publicKey: String?, val enabled: Boolean)
+    data class Settings(val publicKey: String?, val enabled: Boolean, val browserKey: String?)
 
     data class Subscription(
         @field:Size(max = 2048) val endpoint: String,
@@ -31,8 +31,10 @@ class PushSubscriptionController(private val subscriptions: PushSubscriptions) {
     data class Keys(@field:Size(max = 87) val p256dh: String, @field:Size(max = 22) val auth: String)
 
     @GetMapping
-    fun settings(account: Authentication, request: HttpServletRequest) =
-        Settings(subscriptions.publicKey, subscriptions.isEnabled(account.name, request.pushSubscriptionId()))
+    fun settings(account: Authentication, request: HttpServletRequest): Settings {
+        val key = subscriptions.browserKey(account.name, request.pushSubscriptionId())
+        return Settings(subscriptions.publicKey, key != null, key)
+    }
 
     @PutMapping
     fun enable(account: Authentication, request: HttpServletRequest, @Valid @RequestBody subscription: Subscription): ResponseEntity<Void> {

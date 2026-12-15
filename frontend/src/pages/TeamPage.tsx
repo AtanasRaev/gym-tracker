@@ -1,3 +1,4 @@
+import { useLiveUpdates } from '../live'
 import { Copy } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
@@ -17,13 +18,14 @@ function TeamView({ teamId }: { teamId: string }) {
   const [error, setError] = useState('')
   const [copyStatus, setCopyStatus] = useState('')
 
+  const { revision: live } = useLiveUpdates(['teams'])
   useEffect(() => {
     const controller = new AbortController()
     fetchTeam(teamId, controller.signal).then(setTeam).catch((err: Error) => {
       if (!controller.signal.aborted) setError(err.message)
     })
     return () => controller.abort()
-  }, [teamId])
+  }, [live, teamId])
 
   const inviteLink = team?.inviteCode ? `${window.location.origin}/teams/join/${team.inviteCode}` : null
 

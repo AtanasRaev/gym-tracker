@@ -1,3 +1,4 @@
+import { useLiveUpdates } from '../live'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { ApiError } from '../api/auth'
@@ -10,6 +11,7 @@ export default function SessionsPage() {
   const [error, setError] = useState<string | null>(null)
   const [starting, setStarting] = useState(false)
 
+  const { revision: live } = useLiveUpdates(['sessions', 'exercises', 'teams'])
   useEffect(() => {
     const controller = new AbortController()
     fetchSessions(controller.signal)
@@ -18,7 +20,7 @@ export default function SessionsPage() {
         if (!controller.signal.aborted) setError(err instanceof Error ? err.message : String(err))
       })
     return () => controller.abort()
-  }, [])
+  }, [live])
 
   async function startEmpty() {
     setStarting(true)

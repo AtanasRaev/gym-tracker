@@ -13,7 +13,7 @@ after(async () => {
   await server?.close()
 })
 
-async function workout(t, finished = false) {
+async function workout(t, finished = false, live = false) {
   const page = await browser.newPage({ baseURL: server.resolvedUrls.local[0], viewport: { width: 375, height: 740 } })
   t.after(() => page.close())
   page.setDefaultTimeout(5000)
@@ -37,6 +37,12 @@ async function workout(t, finished = false) {
   const writes = []
   const events = []
   const api = { session, events, writes, fail: false, delay: null }
+  if (live) await page.addInitScript(() => {
+    window.EventSource = class {
+      constructor() { window.stream = this }
+      close() {}
+    }
+  })
   await page.route('**/auth/**', (route) => route.fulfill({ json: { token: 'test', username: 'test', id: 'one' } }))
   await page.route('**/api/**', async (route) => {
     const request = route.request()
@@ -286,12 +292,12 @@ test('Rest continues after reload and opens a centered dialog on HTTP when it en
 
 test('Rest and team notifications stay independent when both use browser permission', async (t) => {
   const { page, button } = await workout(t)
-  let teamEnabled = false
+  let browserKey = null
   const teamWrites = []
   await page.route('**/api/notifications/push', (route) => {
     const method = route.request().method()
-    if (method === 'GET') return route.fulfill({ json: { publicKey: 'test-key', enabled: teamEnabled } })
-    teamEnabled = method === 'PUT'
+    if (method === 'GET') return route.fulfill({ json: { publicKey: 'test-key', browserKey, enabled: !!browserKey } })
+    browserKey = method === 'PUT' ? route.request().postDataJSON().keys.p256dh : null
     teamWrites.push(method)
     return route.fulfill({ status: 204 })
   })
@@ -302,9 +308,15 @@ test('Rest and team notifications stay independent when both use browser permiss
       return 'granted'
     }
     window.testNotifications = []
-    const subscription = { toJSON: () => ({ endpoint: 'test-endpoint' }), unsubscribe: async () => true }
+    const subscription = {
+      toJSON: () => ({ endpoint: 'test-endpoint', keys: { p256dh: localStorage.getItem('device') } }),
+      unsubscribe: async () => { localStorage.removeItem('device'); return true },
+    }
     const registration = {
-      pushManager: { getSubscription: async () => null, subscribe: async () => subscription },
+      pushManager: {
+        getSubscription: async () => localStorage.getItem('device') ? subscription : null,
+        subscribe: async () => { localStorage.setItem('device', 'device'); return subscription },
+      },
       showNotification: async (title) => window.testNotifications.push(title),
     }
     navigator.serviceWorker.register = async () => registration
@@ -321,7 +333,21 @@ test('Rest and team notifications stay independent when both use browser permiss
   assert.equal(await rest.isChecked(), false)
   await page.reload()
   await teamOn.waitFor()
+  // The browser can lose its subscription while the server still has it.
+  await page.evaluate(() => localStorage.removeItem('device'))
+  await page.reload()
+  await page.getByRole('alert').filter({ hasText: 'Turn on Team training times again' }).waitFor()
+  await teamOff.waitFor()
+  await team.click()
+  await teamOn.waitFor()
   assert.equal(await rest.isChecked(), false)
+  await page.evaluate(() => localStorage.setItem('device', 'changed'))
+  await page.reload()
+  await page.getByRole('alert').filter({ hasText: 'Turn on Team training times again' }).waitFor()
+  await team.click()
+  await teamOn.waitFor()
+  await page.reload()
+  await teamOn.waitFor()
   await page.clock.install()
 
   async function finishRest() {
@@ -341,7 +367,7 @@ test('Rest and team notifications stay independent when both use browser permiss
   await team.click()
   await teamOff.waitFor()
   assert.equal(await rest.isChecked(), true)
-  assert.deepEqual(teamWrites, ['PUT', 'DELETE'])
+  assert.deepEqual(teamWrites, ['PUT', 'PUT', 'PUT', 'DELETE'])
   assert.deepEqual(await finishRest(), ['Rest complete'])
 
   await page.getByRole('link', { name: 'Notifications', exact: true }).click()
@@ -349,7 +375,7 @@ test('Rest and team notifications stay independent when both use browser permiss
   await teamOn.waitFor()
   await rest.uncheck()
   assert.equal(await team.isChecked(), true)
-  assert.deepEqual(teamWrites, ['PUT', 'DELETE', 'PUT'])
+  assert.deepEqual(teamWrites, ['PUT', 'PUT', 'PUT', 'DELETE', 'PUT'])
   assert.deepEqual(await finishRest(), [])
 
   // A browser that allowed rest notifications before this setting existed keeps them on.
@@ -571,4 +597,18 @@ test('Back and Continue keep workout controls usable when browser prompts are su
   await button('Delete workout').click()
   await page.waitForURL('/sessions')
   assert.equal(api.events.filter((e) => e === 'delete').length, 1)
+})
+
+test('A session event updates a clean workout and keeps unsaved edits', async (t) => {
+  const { page, api, kg } = await workout(t, false, true)
+  await kg.waitFor()
+  api.session.name = 'New workout'
+  const notify = () => page.evaluate(() => window.stream.onmessage({ data: 'sessions/1' }))
+  await notify()
+  await page.waitForFunction(() => document.querySelector('[aria-label="Workout name"]').value === 'New workout')
+  api.fail = true
+  await kg.fill('15')
+  await notify()
+  await page.getByText(/Your draft is still open/).waitFor()
+  assert.equal(await kg.inputValue(), '15')
 })

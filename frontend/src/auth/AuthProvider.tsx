@@ -1,3 +1,4 @@
+import { connectUpdates } from '../live'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import * as authApi from '../api/auth'
 import { AuthContext, type AuthState } from './AuthContext'
@@ -5,6 +6,7 @@ import { AuthContext, type AuthState } from './AuthContext'
 export default function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<authApi.User | null>(null)
   const [loading, setLoading] = useState(true)
+  useEffect(() => user ? connectUpdates() : undefined, [user])
 
   const beforeSignOutRef = useRef<(() => Promise<boolean>) | null>(null)
   const initialRequest = useRef<AbortController | null>(null)

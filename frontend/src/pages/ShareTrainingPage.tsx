@@ -1,3 +1,4 @@
+import { useLiveUpdates } from '../live'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import type { Exercise } from '../api/exercises'
@@ -27,6 +28,7 @@ export default function ShareTrainingPage() {
   const fromProgram = kind === 'PROGRAM' || kind === 'WORKOUT' || kind === 'SETS'
   const needsWorkout = kind === 'WORKOUT' || kind === 'SETS'
 
+  const { revision: live } = useLiveUpdates(['programs', 'sessions', 'exercises', 'teams'])
   useEffect(() => {
     const controller = new AbortController()
     if (fromProgram) {
@@ -40,7 +42,7 @@ export default function ShareTrainingPage() {
     }
 
     return () => controller.abort()
-  }, [kind, fromProgram])
+  }, [live, kind, fromProgram])
 
   useEffect(() => {
     if (!needsWorkout || !sourceId) return
@@ -49,7 +51,7 @@ export default function ShareTrainingPage() {
       if (!controller.signal.aborted) setError(err.message)
     })
     return () => controller.abort()
-  }, [needsWorkout, sourceId])
+  }, [live, needsWorkout, sourceId])
 
   function chooseSource(id: number) {
     setSourceId(id)

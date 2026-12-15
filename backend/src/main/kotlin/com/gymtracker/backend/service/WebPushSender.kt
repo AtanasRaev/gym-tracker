@@ -34,7 +34,7 @@ class WebPushSender(properties: WebPushProperties) {
         val body = sender.getBody(payload, decoder.decode(p256dh), decoder.decode(auth))
         val request = HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(10))
             .POST(HttpRequest.BodyPublishers.ofByteArray(body))
-        sender.getHeaders(endpoint, ttl, topic, WebPush.Urgency.Normal).forEach { (name, value) -> request.header(name, value) }
+        sender.getHeaders(endpoint, ttl, topic, WebPush.Urgency.High).forEach { (name, value) -> request.header(name, value) }
         return http.send(request.build(), HttpResponse.BodyHandlers.discarding()).statusCode()
     }
 }

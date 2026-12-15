@@ -1,3 +1,4 @@
+import { useLiveUpdates } from '../live'
 import { useEffect, useRef, useState } from 'react'
 import { ApiError } from '../api/auth'
 import {
@@ -61,6 +62,7 @@ export default function ExercisePicker({ open, onPick, onClose }: ExercisePicker
   const search = JSON.stringify([query, primary, secondary, source, equipment, reload])
   const loading = shownSearch !== search
 
+  const { revision: live } = useLiveUpdates(['exercises', 'teams'])
   useEffect(() => {
     const dialog = dialogRef.current
     if (!dialog) return
@@ -106,7 +108,7 @@ export default function ExercisePicker({ open, onPick, onClose }: ExercisePicker
       clearTimeout(timer)
       controller.abort()
     }
-  }, [open, query, primary, secondary, source, equipment, search])
+  }, [live, open, query, primary, secondary, source, equipment, search])
 
   /** Adds the exercise, and clears the search and the filters for the next exercise. */
   function pick(exercise: Exercise) {
