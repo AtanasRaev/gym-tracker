@@ -3,12 +3,17 @@ self.addEventListener('install', (event) => event.waitUntil(self.skipWaiting()))
 self.addEventListener('push', (event) => {
   const proposal = event.data?.json()
   const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
-  if (!uuid.test(proposal?.teamId) || !uuid.test(proposal?.timeId) || !Number.isFinite(Date.parse(proposal.startsAt))) return
+  const startsAt = Date.parse(proposal?.startsAt)
+  if (!uuid.test(proposal?.teamId) || !uuid.test(proposal?.timeId) || !Number.isFinite(startsAt)) return
 
   const url = new URL('/teams/' + proposal.teamId, self.location.origin)
   url.searchParams.set('time', proposal.startsAt)
+  const day = new Intl.DateTimeFormat(undefined, { weekday: 'short', month: 'short', day: 'numeric' })
+  const time = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' })
+  const when = `${day.format(startsAt)} at ${time.format(startsAt)}`
+  const proposer = typeof proposal.proposedBy === 'string' ? proposal.proposedBy.trim() : ''
   event.waitUntil(self.registration.showNotification('New team training time', {
-    body: 'Open Gym Tracker to see the proposed time.',
+    body: proposer ? `${proposer} proposed ${when}` : when,
     tag: 'team-time-' + proposal.timeId,
     data: { path: url.pathname + url.search },
   }))
