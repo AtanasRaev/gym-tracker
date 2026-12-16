@@ -357,17 +357,23 @@ test('Rest continues after reload and opens a centered dialog on HTTP when it en
 test('Rest and team notifications stay independent when both use browser permission', async (t) => {
   const { page, button } = await workout(t)
   let browserKey = null
+  let teamReads = 0
   const teamWrites = []
   await page.route('**/api/notifications/push', (route) => {
     const method = route.request().method()
-    if (method === 'GET') return route.fulfill({ json: { publicKey: 'test-key', browserKey, enabled: !!browserKey } })
+    if (method === 'GET') {
+      teamReads++
+      return route.fulfill({ json: { publicKey: 'test-key', browserKey, enabled: !!browserKey } })
+    }
     browserKey = method === 'PUT' ? route.request().postDataJSON().keys.p256dh : null
     teamWrites.push(method)
     return route.fulfill({ status: 204 })
   })
   await page.addInitScript(() => {
+    window.permissionRequests = 0
     Object.defineProperty(Notification, 'permission', { get: () => localStorage.getItem('test-browser-permission') || 'default' })
     Notification.requestPermission = async () => {
+      window.permissionRequests++
       localStorage.setItem('test-browser-permission', 'granted')
       return 'granted'
     }
@@ -392,11 +398,21 @@ test('Rest and team notifications stay independent when both use browser permiss
   const teamOn = page.getByRole('switch', { name: 'Team training times', exact: true, checked: true })
   const teamOff = page.getByRole('switch', { name: 'Team training times', exact: true, checked: false })
   await page.goto('/notifications')
+  await button('Allow notifications').waitFor()
+  assert.equal(await page.getByRole('switch').count(), 0)
+  assert.equal(await page.evaluate(() => window.permissionRequests), 0)
+  assert.equal(teamReads, 0)
+  await button('Allow notifications').click()
+  await teamOff.waitFor()
+  assert.equal(await rest.isChecked(), false)
+  assert.deepEqual(teamWrites, [])
   await team.click()
   await teamOn.waitFor()
+  assert.equal(await page.evaluate(() => window.permissionRequests), 1)
   assert.equal(await rest.isChecked(), false)
   await page.reload()
   await teamOn.waitFor()
+  assert.equal(await button('Allow notifications').count(), 0)
   // The browser can lose its subscription while the server still has it.
   await page.evaluate(() => localStorage.removeItem('device'))
   await page.reload()
@@ -446,6 +462,41 @@ test('Rest and team notifications stay independent when both use browser permiss
   await page.evaluate(() => localStorage.removeItem('gym-tracker-rest-notifications'))
   await page.goto('/notifications')
   assert.equal(await rest.isChecked(), true)
+})
+
+test('Notification options stay hidden until browser permission is granted', async (t) => {
+  const { page, button } = await workout(t)
+  await page.addInitScript(() => {
+    let permission = 'default'
+    Object.defineProperty(Notification, 'permission', { get: () => permission })
+    Notification.requestPermission = () => new Promise((resolve) => {
+      window.replyToNotificationRequest = (value) => {
+        permission = value
+        resolve(value)
+      }
+    })
+    window.allowNotificationsInSettings = () => {
+      permission = 'granted'
+      window.dispatchEvent(new Event('focus'))
+    }
+  })
+  await page.goto('/notifications')
+  await button('Allow notifications').click()
+  await button('Waiting for browser…').waitFor()
+  assert.equal(await button('Waiting for browser…').isDisabled(), true)
+  assert.equal(await page.getByRole('switch').count(), 0)
+
+  await page.evaluate(() => window.replyToNotificationRequest('default'))
+  await button('Allow notifications').click()
+  await button('Waiting for browser…').waitFor()
+  await page.evaluate(() => window.replyToNotificationRequest('denied'))
+  await page.getByRole('status').filter({ hasText: 'Allow notifications in your browser settings.' }).waitFor()
+  assert.equal(await button('Allow notifications').count(), 0)
+  assert.equal(await page.getByRole('switch').count(), 0)
+
+  await page.evaluate(() => window.allowNotificationsInSettings())
+  await page.getByRole('switch', { name: 'Rest timer', exact: true }).waitFor()
+  await page.getByRole('switch', { name: 'Team training times', exact: true }).waitFor()
 })
 
 test('Rest plays three beeps on HTTP and can stop the sound early', async (t) => {

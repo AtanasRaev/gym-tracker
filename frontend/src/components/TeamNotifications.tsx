@@ -56,14 +56,13 @@ export default function TeamNotifications() {
 
   async function enable() {
     if (!registration || !publicKey) return
+    if (Notification.permission !== 'granted') {
+      setError('Allow notifications in your browser settings, then try again.')
+      return
+    }
     setSaving(true)
     setError('')
     try {
-      const permission = await Notification.requestPermission()
-      if (permission !== 'granted') {
-        setError('Allow notifications in your browser settings, then try again.')
-        return
-      }
       const push = registration.pushManager
       const options = { userVisibleOnly: true, applicationServerKey: publicKey }
       let existing = await push.getSubscription()

@@ -124,18 +124,19 @@ export function RestProvider({ userId, children }: { userId: string; children: R
   const [access, setAccess] = useState(permission)
   const [notificationsEnabled, setNotificationsEnabled] = useState(readNotificationPreference)
   const [requestingPermission, setRequestingPermission] = useState(false)
+  const [deliveryFailed, setDeliveryFailed] = useState(false)
   const [remaining, setRemaining] = useState(() => timer ? secondsLeft(timer) : 0)
   const [soundPlaying, setSoundPlaying] = useState(false)
   const notified = useRef<number | null>(null)
   const audio = useRef<AudioContext | null>(null)
   const activeSound = useRef<{ sessionId: number; tone: OscillatorNode } | null>(null)
   const notifyRestComplete = useEffectEvent((sessionId: number) => {
-    if (notificationsEnabled) void notify(sessionId).catch(() => setAccess('unsupported'))
+    if (notificationsEnabled) void notify(sessionId).catch(() => setDeliveryFailed(true))
   })
 
   useEffect(() => {
     try {
-      // Save the initial choice before a team subscription can grant browser permission.
+      // Save the initial choice before the browser grants permission.
       if (localStorage.getItem(notificationPreference) === null) {
         localStorage.setItem(notificationPreference, notificationsEnabled ? 'on' : 'off')
       }
@@ -216,26 +217,26 @@ export function RestProvider({ userId, children }: { userId: string; children: R
     }
   }, [timer, key])
 
-  async function setRestNotifications(enabled: boolean) {
-    if (enabled) {
-      const current = permission()
-      setAccess(current)
-      if (current === 'insecure' || current === 'unsupported') return
-      if (current !== 'granted') {
-        setRequestingPermission(true)
-        try {
-          const result = await Notification.requestPermission()
-          setAccess(result)
-          if (result !== 'granted') return
-        } catch {
-          setAccess('unsupported')
-          return
-        } finally {
-          setRequestingPermission(false)
-        }
-      }
-    }
+  async function requestNotificationAccess() {
+    const current = permission()
+    setAccess(current)
+    if (current !== 'default') return current === 'granted'
 
+    setRequestingPermission(true)
+    try {
+      const result = await Notification.requestPermission()
+      setAccess(result)
+      return result === 'granted'
+    } catch {
+      setAccess('unsupported')
+      return false
+    } finally {
+      setRequestingPermission(false)
+    }
+  }
+
+  async function setRestNotifications(enabled: boolean) {
+    if (enabled && !(await requestNotificationAccess())) return
     setNotificationsEnabled(enabled)
     try {
       localStorage.setItem(notificationPreference, enabled ? 'on' : 'off')
@@ -258,6 +259,7 @@ export function RestProvider({ userId, children }: { userId: string; children: R
     audio.current = prepareAudio(audio.current)
     setRemaining(seconds)
     setAccess(permission())
+    setDeliveryFailed(false)
     setTimer({ sessionId, end: Date.now() + seconds * 1000 })
   }
 
@@ -280,7 +282,7 @@ export function RestProvider({ userId, children }: { userId: string; children: R
       )}
       {access === 'insecure' && <small>In-app alert only. Open this site over HTTPS for notifications.</small>}
       {access === 'denied' && <small>Allow notifications in your browser settings for alerts outside the app.</small>}
-      {access === 'unsupported' && <small>Keep this page open for the rest alert.</small>}
+      {(access === 'unsupported' || deliveryFailed) && <small>Keep this page open for the rest alert.</small>}
     </>
   )
 
@@ -288,7 +290,13 @@ export function RestProvider({ userId, children }: { userId: string; children: R
     <RestContext.Provider value={{
       start,
       stop,
-      notifications: { enabled: notificationsEnabled, access, requesting: requestingPermission, setEnabled: setRestNotifications },
+      notifications: {
+        enabled: notificationsEnabled,
+        access,
+        requesting: requestingPermission,
+        requestAccess: requestNotificationAccess,
+        setEnabled: setRestNotifications,
+      },
     }}>
       {timer && remaining > 0 && (
         <aside className="rest-timer">
