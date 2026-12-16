@@ -50,10 +50,12 @@ class TeamTimePush(private val jdbc: JdbcClient, private val sender: WebPushSend
         UPDATE team_time_push_deliveries delivery
         SET attempts = delivery.attempts + 1, next_attempt_at = now() + interval '1 minute'
         FROM due, push_subscriptions subscription, team_times time
+        JOIN users author ON author.id = time.proposed_by
         WHERE delivery.id = due.id AND subscription.id = delivery.subscription_id
           AND time.team_id = delivery.team_id AND time.id = delivery.time_id
         RETURNING delivery.id, delivery.team_id, delivery.time_id, subscription.id AS subscription_id,
                   subscription.endpoint, subscription.p256dh, subscription.auth, time.starts_at,
+                  author.username AS proposed_by,
                   EXTRACT(EPOCH FROM delivery.expires_at - now())::integer AS ttl
         """
     ).query(Delivery::class.java).optional().orElse(null)
@@ -62,7 +64,8 @@ class TeamTimePush(private val jdbc: JdbcClient, private val sender: WebPushSend
         val payload = json.writeValueAsBytes(mapOf(
             "teamId" to delivery.teamId.toString(),
             "timeId" to delivery.timeId.toString(),
-            "startsAt" to delivery.startsAt.toInstant().toString()
+            "startsAt" to delivery.startsAt.toInstant().toString(),
+            "proposedBy" to delivery.proposedBy
         ))
         val status = try {
             sender.send(delivery.endpoint, delivery.p256dh, delivery.auth, payload, delivery.timeId.toString().replace("-", ""), delivery.ttl)
@@ -103,6 +106,7 @@ class TeamTimePush(private val jdbc: JdbcClient, private val sender: WebPushSend
         val p256dh: String,
         val auth: String,
         val startsAt: OffsetDateTime,
+        val proposedBy: String,
         val ttl: Int
     )
 

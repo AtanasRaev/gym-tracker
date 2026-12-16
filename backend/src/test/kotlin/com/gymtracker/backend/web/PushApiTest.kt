@@ -90,6 +90,7 @@ class PushApiTest {
             val payload = json.readTree(it.getArgument<ByteArray>(3))
             assertEquals(teamId, payload.path("teamId").asString())
             assertEquals("2030-01-09T08:30:00Z", payload.path("startsAt").asString())
+            assertEquals(owner.username, payload.path("proposedBy").asString())
             assertTrue(payload.path("reason").isMissingNode)
             if (received.size == 1) 503 else 201
         }.`when`(sender).send(anyString(), anyString(), anyString(), any(ByteArray::class.java) ?: byteArrayOf(), anyString(), anyInt())
