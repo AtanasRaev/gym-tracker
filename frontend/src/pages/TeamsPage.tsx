@@ -3,10 +3,12 @@ import { Bell, Plus, Users } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { createTeam, fetchTeams, type TeamSummary } from '../api/teams'
+import { clearPendingTeamInvite, getPendingTeamInvite, teamInvitePath } from '../teamInvite'
 
 export default function TeamsPage() {
   const navigate = useNavigate()
   const [teams, setTeams] = useState<TeamSummary[] | null>(null)
+  const [inviteCode, setInviteCode] = useState(getPendingTeamInvite)
   const [name, setName] = useState('')
   const [loadError, setLoadError] = useState('')
   const [createError, setCreateError] = useState('')
@@ -20,6 +22,11 @@ export default function TeamsPage() {
     })
     return () => controller.abort()
   }, [live])
+
+  function dismissInvite() {
+    if (inviteCode) clearPendingTeamInvite(inviteCode)
+    setInviteCode(null)
+  }
 
   async function handleCreate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -42,6 +49,15 @@ export default function TeamsPage() {
         <h1>Teams</h1>
         <Link className="button button--ghost" to="/notifications"><Bell size={16} /> Notification settings</Link>
       </header>
+      {inviteCode && (
+        <section className="panel" aria-labelledby="pending-invite">
+          <h2 id="pending-invite">Pending team invitation</h2>
+          <div className="panel-footer">
+            <Link to={teamInvitePath(inviteCode)} className="button button--primary">Open invitation</Link>
+            <button type="button" className="button button--ghost" onClick={dismissInvite}>Dismiss</button>
+          </div>
+        </section>
+      )}
       {loadError && <p className="error" role="alert">{loadError}</p>}
       {!teams && !loadError && <p role="status">Loading teams…</p>}
       {teams?.length === 0 && <p className="empty">Create a team or use an invite link to join one.</p>}

@@ -5,6 +5,7 @@ import { Link, useParams, useSearchParams } from 'react-router'
 import { fetchTeam, type TeamDetails } from '../api/teams'
 import TeamSchedule from '../components/TeamSchedule'
 import TeamTrainingLibrary from '../components/TeamTrainingLibrary'
+import { teamInvitePath } from '../teamInvite'
 
 export default function TeamPage() {
   const { teamId = '' } = useParams()
@@ -27,7 +28,7 @@ function TeamView({ teamId }: { teamId: string }) {
     return () => controller.abort()
   }, [live, teamId])
 
-  const inviteLink = team?.inviteCode ? `${window.location.origin}/teams/join/${team.inviteCode}` : null
+  const inviteLink = team?.inviteCode ? window.location.origin + teamInvitePath(team.inviteCode) : null
 
   async function copyInvite() {
     if (!inviteLink) return

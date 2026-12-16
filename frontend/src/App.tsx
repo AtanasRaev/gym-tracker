@@ -24,6 +24,7 @@ const router = createBrowserRouter(
       <Route path="exercises" element={<ExercisesPage />} />
       <Route path="sign-in" element={<SignInPage />} />
       <Route path="sign-up" element={<SignUpPage />} />
+      <Route path="teams/join/:inviteCode" element={<JoinTeamPage />} />
       <Route element={<RequireAuth />}>
         <Route path="notifications" element={<NotificationsPage />} />
         <Route path="programs" element={<ProgramsPage />} />
@@ -32,7 +33,6 @@ const router = createBrowserRouter(
         <Route path="sessions" element={<SessionsPage />} />
         <Route path="sessions/:id" element={<SessionPage />} />
         <Route path="teams" element={<TeamsPage />} />
-        <Route path="teams/join/:inviteCode" element={<JoinTeamPage />} />
         <Route path="teams/:teamId" element={<TeamPage />} />
         <Route path="teams/:teamId/training/share" element={<ShareTrainingPage />} />
         <Route path="teams/:teamId/training/:trainingId" element={<TeamTrainingPage />} />
