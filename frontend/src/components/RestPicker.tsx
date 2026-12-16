@@ -147,8 +147,12 @@ function RestDialog({ exercise, value, onChange, close }: Props & { close: () =>
   )
 }
 
-export default function RestPicker(props: Props) {
-  const [open, setOpen] = useState(false)
+export default function RestPicker({ dialog, ...props }: Props & {
+  dialog?: { open: boolean; setOpen: (open: boolean) => void }
+}) {
+  const [localOpen, setLocalOpen] = useState(false)
+  const open = dialog?.open ?? localOpen
+  const setOpen = dialog?.setOpen ?? setLocalOpen
   const total = Number(props.value)
   const time = `${pad(Math.floor(total / 60))}:${pad(total % 60)}`
   return (

@@ -1,11 +1,17 @@
 import { Bell, House, CalendarDays, History, Dumbbell, LogOut, Users } from 'lucide-react'
 import { RestProvider } from './RestTimer'
 import { useState } from 'react'
-import { Link, NavLink, Outlet, ScrollRestoration } from 'react-router'
+import { Link, NavLink, Outlet, ScrollRestoration, useLocation, useMatch } from 'react-router'
 import { useAuth } from '../auth/AuthContext'
+import { isTeamInviteCode, teamInvitePath } from '../teamInvite'
 
 export default function Layout() {
   const { user, loading, signOut, beforeSignOutRef } = useAuth()
+  const location = useLocation()
+  const inviteCode = useMatch('/teams/join/:inviteCode')?.params.inviteCode
+  const authState = inviteCode && isTeamInviteCode(inviteCode)
+    ? { from: teamInvitePath(inviteCode) }
+    : location.state
   const [signingOut, setSigningOut] = useState(false)
 
   const [logoutError, setLogoutError] = useState(false)
@@ -80,10 +86,10 @@ export default function Layout() {
                 </>
               ) : (
                 <>
-                  <Link to="/sign-in" className="button button--ghost">
+                  <Link to="/sign-in" state={authState} className="button button--ghost">
                     Sign in
                   </Link>
-                  <Link to="/sign-up" className="button button--primary button--small">
+                  <Link to="/sign-up" state={authState} className="button button--primary button--small">
                     Sign up
                   </Link>
                 </>

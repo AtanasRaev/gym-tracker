@@ -140,6 +140,7 @@ test('Finish waits for the current write and saves later edits with the assigned
   await kg.fill('25,5')
   await page.getByLabel('Set 2 reps').fill('12')
   await button('Set 2 done').click()
+  await page.getByRole('dialog', { name: 'Rest for Press' }).getByRole('button', { name: 'Cancel' }).click()
   await button('Finish workout').click()
   gate.resolve()
   await page.waitForURL('/')
@@ -266,6 +267,69 @@ test('A missing workout opens History after sign-in', async (t) => {
   await page.getByText('No workouts logged yet.').waitFor()
 })
 
+test('Completing a set prompts for rest and starts it when a time is set', async (t) => {
+  const { page, api, button, kg, reps } = await workout(t)
+  await page.clock.setFixedTime(new Date())
+  const picker = page.getByRole('dialog', { name: 'Rest for Press' })
+  const timer = page.getByRole('timer')
+  const done = button('Set 1 done')
+
+  await done.click()
+  await kg.fill('20')
+  await reps.fill('')
+  await done.click()
+  await page.getByText('Enter the reps.').waitFor()
+  assert.equal(await picker.count(), 0)
+  assert.equal(await timer.count(), 0)
+
+  await reps.fill('8')
+  await done.click()
+  await picker.getByRole('button', { name: 'Cancel' }).click()
+  assert.equal(await done.getAttribute('aria-pressed'), 'true')
+  assert.equal(await timer.count(), 0)
+
+  await button('Add set').click()
+  await button('Set 2 done').click()
+  await picker.getByRole('spinbutton', { name: 'Minutes' }).press('ArrowUp')
+  const saved = page.waitForResponse((response) => response.request().method() === 'PUT'
+    && response.request().postDataJSON().exercises[0].restSeconds === 60)
+  await picker.getByRole('button', { name: 'Done' }).click()
+  await timer.getByText('Rest 1:00', { exact: true }).waitFor()
+  assert.equal((await saved).ok(), true)
+  assert.equal(api.writes.at(-1).exercises[0].sets[1].completed, true)
+
+  await button('Stop').click()
+  await button('Add set').click()
+  await button('Set 3 done').click()
+  await timer.getByText('Rest 1:00', { exact: true }).waitFor()
+  assert.equal(await picker.count(), 0)
+})
+
+test('The active rest timer can subtract 15 seconds and completes at zero', async (t) => {
+  const { page, button } = await workout(t)
+  await page.clock.setFixedTime(new Date())
+  await button('Rest for Press, 00:00').click()
+  const seconds = page.getByRole('spinbutton', { name: 'Seconds' })
+  await seconds.press('PageUp')
+  await seconds.press('PageUp')
+  await page.getByRole('dialog').getByRole('button', { name: 'Done' }).click()
+  const timer = page.getByRole('timer')
+  assert.equal(await timer.count(), 0)
+
+  await button('Start rest').click()
+  await timer.getByText('Rest 0:20', { exact: true }).waitFor()
+  await button('-15 s').click()
+  await timer.getByText('Rest 0:05', { exact: true }).waitFor()
+  await button('+15 s').click()
+  await timer.getByText('Rest 0:20', { exact: true }).waitFor()
+  await button('-15 s').click()
+  await button('-15 s').click()
+  const complete = page.getByRole('dialog', { name: 'Rest complete' })
+  await complete.getByText('0:00', { exact: true }).waitFor()
+  assert.equal(await timer.count(), 0)
+  assert.equal(await complete.getByRole('button', { name: '-15 s' }).count(), 0)
+})
+
 test('Rest continues after reload and opens a centered dialog on HTTP when it ends', async (t) => {
   const { page, button } = await workout(t)
   await page.addInitScript(() => Object.defineProperty(window, 'isSecureContext', { value: false }))
@@ -293,17 +357,23 @@ test('Rest continues after reload and opens a centered dialog on HTTP when it en
 test('Rest and team notifications stay independent when both use browser permission', async (t) => {
   const { page, button } = await workout(t)
   let browserKey = null
+  let teamReads = 0
   const teamWrites = []
   await page.route('**/api/notifications/push', (route) => {
     const method = route.request().method()
-    if (method === 'GET') return route.fulfill({ json: { publicKey: 'test-key', browserKey, enabled: !!browserKey } })
+    if (method === 'GET') {
+      teamReads++
+      return route.fulfill({ json: { publicKey: 'test-key', browserKey, enabled: !!browserKey } })
+    }
     browserKey = method === 'PUT' ? route.request().postDataJSON().keys.p256dh : null
     teamWrites.push(method)
     return route.fulfill({ status: 204 })
   })
   await page.addInitScript(() => {
+    window.permissionRequests = 0
     Object.defineProperty(Notification, 'permission', { get: () => localStorage.getItem('test-browser-permission') || 'default' })
     Notification.requestPermission = async () => {
+      window.permissionRequests++
       localStorage.setItem('test-browser-permission', 'granted')
       return 'granted'
     }
@@ -328,11 +398,21 @@ test('Rest and team notifications stay independent when both use browser permiss
   const teamOn = page.getByRole('switch', { name: 'Team training times', exact: true, checked: true })
   const teamOff = page.getByRole('switch', { name: 'Team training times', exact: true, checked: false })
   await page.goto('/notifications')
+  await button('Allow notifications').waitFor()
+  assert.equal(await page.getByRole('switch').count(), 0)
+  assert.equal(await page.evaluate(() => window.permissionRequests), 0)
+  assert.equal(teamReads, 0)
+  await button('Allow notifications').click()
+  await teamOff.waitFor()
+  assert.equal(await rest.isChecked(), false)
+  assert.deepEqual(teamWrites, [])
   await team.click()
   await teamOn.waitFor()
+  assert.equal(await page.evaluate(() => window.permissionRequests), 1)
   assert.equal(await rest.isChecked(), false)
   await page.reload()
   await teamOn.waitFor()
+  assert.equal(await button('Allow notifications').count(), 0)
   // The browser can lose its subscription while the server still has it.
   await page.evaluate(() => localStorage.removeItem('device'))
   await page.reload()
@@ -382,6 +462,41 @@ test('Rest and team notifications stay independent when both use browser permiss
   await page.evaluate(() => localStorage.removeItem('gym-tracker-rest-notifications'))
   await page.goto('/notifications')
   assert.equal(await rest.isChecked(), true)
+})
+
+test('Notification options stay hidden until browser permission is granted', async (t) => {
+  const { page, button } = await workout(t)
+  await page.addInitScript(() => {
+    let permission = 'default'
+    Object.defineProperty(Notification, 'permission', { get: () => permission })
+    Notification.requestPermission = () => new Promise((resolve) => {
+      window.replyToNotificationRequest = (value) => {
+        permission = value
+        resolve(value)
+      }
+    })
+    window.allowNotificationsInSettings = () => {
+      permission = 'granted'
+      window.dispatchEvent(new Event('focus'))
+    }
+  })
+  await page.goto('/notifications')
+  await button('Allow notifications').click()
+  await button('Waiting for browser…').waitFor()
+  assert.equal(await button('Waiting for browser…').isDisabled(), true)
+  assert.equal(await page.getByRole('switch').count(), 0)
+
+  await page.evaluate(() => window.replyToNotificationRequest('default'))
+  await button('Allow notifications').click()
+  await button('Waiting for browser…').waitFor()
+  await page.evaluate(() => window.replyToNotificationRequest('denied'))
+  await page.getByRole('status').filter({ hasText: 'Allow notifications in your browser settings.' }).waitFor()
+  assert.equal(await button('Allow notifications').count(), 0)
+  assert.equal(await page.getByRole('switch').count(), 0)
+
+  await page.evaluate(() => window.allowNotificationsInSettings())
+  await page.getByRole('switch', { name: 'Rest timer', exact: true }).waitFor()
+  await page.getByRole('switch', { name: 'Team training times', exact: true }).waitFor()
 })
 
 test('Rest plays three beeps on HTTP and can stop the sound early', async (t) => {
