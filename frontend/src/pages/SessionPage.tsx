@@ -27,6 +27,11 @@ function withoutKey(record: Record<string, string>, key: string): Record<string,
   return copy
 }
 
+function restDuration(rest: string) {
+  const seconds = Number(rest)
+  return /^\d+$/.test(rest) && seconds >= 1 && seconds <= 3600 ? seconds : 0
+}
+
 /** "up" when the set beats the same set last time: more kg, or the same kg and more reps. */
 function compare(reps: number | null, kg: number | null, previous?: { reps: number; kg: number }) {
   if (!previous || reps === null || kg === null) return null
@@ -67,6 +72,7 @@ function SessionEditor({ sessionId }: { sessionId: number }) {
   const [rowErrors, setRowErrors] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
   const [picker, setPicker] = useState<{ pairWith?: string } | null>(null)
+  const [restPicker, setRestPicker] = useState<{ exerciseKey: string; startOnConfirm: boolean } | null>(null)
 
   const pending = useRef<Promise<boolean> | null>(null)
   const persisted = useRef(0)
@@ -220,6 +226,11 @@ function SessionEditor({ sessionId }: { sessionId: number }) {
       ...e,
       sets: e.sets.map((s) => (s.key === set.key ? { ...s, reps, kg, completed: true } : s)),
     }))
+    if (session?.finishedAt) return
+
+    const seconds = restDuration(exercise.rest)
+    if (seconds) restTimer.start(sessionId, seconds)
+    else setRestPicker({ exerciseKey: exercise.key, startOnConfirm: true })
   }
 
   function addExercise(exercise: Exercise) {
@@ -368,6 +379,8 @@ function SessionEditor({ sessionId }: { sessionId: number }) {
           let first = index
           while (slots[first - 1]?.supersetNext) first--
           const partner = exercise.supersetNext ? next : first < index ? slots[first] : null
+          const restSeconds = restDuration(exercise.rest)
+          const exerciseRestPicker = restPicker?.exerciseKey === exercise.key ? restPicker : null
           return (
             <section id={exercise.key} key={exercise.key} className={`panel${previous?.supersetNext ? ' paired' : ''}`}>
               {previous?.supersetNext && <p className="pair-label">Superset · After {previous.exerciseName}</p>}
@@ -622,12 +635,20 @@ function SessionEditor({ sessionId }: { sessionId: number }) {
                   <RestPicker
                     exercise={exercise.exerciseName}
                     value={exercise.rest}
-                    onChange={(rest) => updateExercise(exercise.key, (e) => ({ ...e, rest }))}
+                    dialog={{
+                      open: exerciseRestPicker !== null,
+                      setOpen: (open) => setRestPicker(open ? { exerciseKey: exercise.key, startOnConfirm: false } : null),
+                    }}
+                    onChange={(rest) => {
+                      updateExercise(exercise.key, (e) => ({ ...e, rest }))
+                      const seconds = restDuration(rest)
+                      if (exerciseRestPicker?.startOnConfirm && seconds) restTimer.start(sessionId, seconds)
+                    }}
                   />
                   <button
                     className="button button--ghost"
-                    disabled={!/^\d+$/.test(exercise.rest) || Number(exercise.rest) < 1 || Number(exercise.rest) > 3600}
-                    onClick={() => restTimer.start(sessionId, Number(exercise.rest))}
+                    disabled={!restSeconds}
+                    onClick={() => restTimer.start(sessionId, restSeconds)}
                   >
                     Start rest
                   </button>

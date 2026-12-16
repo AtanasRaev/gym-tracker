@@ -297,6 +297,11 @@ export function RestProvider({ userId, children }: { userId: string; children: R
               Rest {Math.floor(remaining / 60)}:{String(remaining % 60).padStart(2, '0')}
             </strong>
             <span className="spacer" />
+            <button type="button" className="chip" onClick={() => {
+              setTimer((current) => current && { ...current, end: current.end - 15_000 })
+            }}>
+              -15 s
+            </button>
             <button className="chip" onClick={() => start(timer.sessionId, remaining + 15)}>
               +15 s
             </button>
