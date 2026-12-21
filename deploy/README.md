@@ -62,12 +62,13 @@ An HTTP address on the Pi supports only the alert in the app.
 4. Open a workout and select **Start rest**.
 
 The sound and in-app rest alert also work with the **Rest timer** switch off.
-
-Keep the tab open. If the device suspends the tab, the alert can be late.
-The timer uses the end time to calculate the remaining time when the tab opens again.
+Configure the Web Push keys in the next section to receive rest notifications when
+the app is closed. On iPhone or iPad, open Gym Tracker from the Home Screen.
+Start a rest timer, lock the device, and check that the notification arrives when the timer ends.
+If Web Push is unavailable, keep the workout tab open.
 If you denied permission, change the notification setting for this site in your browser.
 
-## Team notifications
+## Web Push setup and team notifications
 
 Run this once in the Pi checkout after you deploy the notification update. It
 adds a Web Push key pair to `.env`. Use your public HTTPS address for
@@ -103,7 +104,7 @@ Keep the same key pair when you redeploy. Keep `.env` private.
 
 Turn off **Team training times** to stop these alerts on this browser. The
 **Rest timer** switch controls rest notifications separately. Sign out to remove
-the browser from the account's team push subscriptions.
+the browser from the account's push subscriptions.
 
 ## Day to day
 

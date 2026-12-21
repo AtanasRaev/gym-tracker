@@ -1,5 +1,6 @@
 import { Bell, House, CalendarDays, History, Dumbbell, LogOut, Users } from 'lucide-react'
 import { RestProvider } from './RestTimer'
+import { waitForRestPushWrites } from './useRestPush'
 import { useState } from 'react'
 import { Link, NavLink, Outlet, ScrollRestoration, useLocation, useMatch } from 'react-router'
 import { useAuth } from '../auth/AuthContext'
@@ -21,6 +22,7 @@ export default function Layout() {
     try {
       setLogoutError(false)
       if (beforeSignOutRef.current && !(await beforeSignOutRef.current())) return
+      await waitForRestPushWrites()
       await signOut()
       window.location.replace('/sign-in')
     } catch {

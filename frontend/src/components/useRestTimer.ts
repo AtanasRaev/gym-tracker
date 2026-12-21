@@ -6,6 +6,7 @@ export const RestContext = createContext<{
   notifications: {
     enabled: boolean
     access: NotificationPermission | 'insecure' | 'unsupported'
+    backgroundAvailable: boolean | null
     requesting: boolean
     requestAccess: () => Promise<boolean>
     setEnabled: (enabled: boolean) => Promise<void>

@@ -20,7 +20,7 @@ class TeamTimePush(private val jdbc: JdbcClient, private val sender: WebPushSend
             SELECT member.team_id, :timeId, subscription.id
             FROM team_members member
             JOIN push_subscriptions subscription ON subscription.user_id = member.user_id
-            WHERE member.team_id = :teamId AND member.user_id <> :proposerId
+            WHERE member.team_id = :teamId AND member.user_id <> :proposerId AND subscription.team_enabled
             """
         ).param("teamId", teamId).param("timeId", timeId).param("proposerId", proposerId).update()
     }
@@ -44,6 +44,7 @@ class TeamTimePush(private val jdbc: JdbcClient, private val sender: WebPushSend
             JOIN push_subscriptions subscription ON subscription.id = delivery.subscription_id
             JOIN team_members member ON member.team_id = delivery.team_id AND member.user_id = subscription.user_id
             WHERE delivery.next_attempt_at <= now() AND delivery.expires_at > now() AND delivery.attempts < 5
+              AND subscription.team_enabled
             ORDER BY delivery.next_attempt_at, delivery.id
             LIMIT 1 FOR UPDATE OF delivery SKIP LOCKED
         )

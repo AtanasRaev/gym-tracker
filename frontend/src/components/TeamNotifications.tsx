@@ -1,15 +1,7 @@
 import { useLiveUpdates } from '../live'
 import { useEffect, useState } from 'react'
 import { ApiError } from '../api/auth'
-import { getPushSettings, notificationWorker, removePushSubscription, savePushSubscription } from '../api/notifications'
-
-function isCurrent(subscription: PushSubscription, publicKey: string) {
-  if (subscription.expirationTime != null && subscription.expirationTime <= Date.now()) return false
-  const key = subscription.options?.applicationServerKey
-  if (!key) return true
-  const encoded = btoa(String.fromCharCode(...new Uint8Array(key)))
-  return encoded.replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '') === publicKey
-}
+import { getPushSettings, isCurrent, notificationWorker, removePushSubscription, savePushSubscription } from '../api/notifications'
 
 export default function TeamNotifications() {
   const [publicKey, setPublicKey] = useState<string | null>(null)
@@ -92,8 +84,6 @@ export default function TeamNotifications() {
     try {
       await removePushSubscription()
       setEnabled(false)
-      const subscription = await registration?.pushManager.getSubscription()
-      await subscription?.unsubscribe()
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not update this browser’s subscription.')
     } finally {
