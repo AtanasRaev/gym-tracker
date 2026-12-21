@@ -43,7 +43,7 @@ server:
   port: ${PORT:8080}
   servlet:
     session:
-      timeout: 7d
+      timeout: 0s
       cookie:
         http-only: true
         # Set SESSION_COOKIE_SECURE=false only when the app is served over plain HTTP
