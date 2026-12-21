@@ -499,6 +499,97 @@ test('Notification options stay hidden until browser permission is granted', asy
   await page.getByRole('switch', { name: 'Team training times', exact: true }).waitFor()
 })
 
+test('Rest timers schedule background alerts, update the deadline and cancel pending delivery', async (t) => {
+  const { page, button } = await workout(t)
+  const writes = []
+  let restEnabled = true
+  let scheduleGate
+  await page.route('**/api/notifications/push/rest', (route) =>
+    route.fulfill({ json: { publicKey: 'test-key', restEnabled } }))
+  await page.route('**/api/notifications/push/rest/timers/*', async (route) => {
+    const request = route.request()
+    writes.push({ method: request.method(), id: new URL(request.url()).pathname.split('/').at(-1),
+      body: request.postDataJSON() })
+    if (request.method() === 'PUT') await scheduleGate
+    return route.fulfill({ status: 204 })
+  })
+  await page.addInitScript(() => {
+    localStorage.setItem('gym-tracker-rest-notifications', 'on')
+    Object.defineProperty(Notification, 'permission', { get: () => 'granted' })
+    window.testNotifications = []
+    const subscription = { toJSON: () => ({ endpoint: 'test-endpoint', keys: { p256dh: 'device' } }) }
+    const registration = {
+      pushManager: { getSubscription: async () => subscription },
+      showNotification: async (title) => window.testNotifications.push(title),
+    }
+    navigator.serviceWorker.register = async () => registration
+    Object.defineProperty(navigator.serviceWorker, 'ready', { get: () => Promise.resolve(registration) })
+  })
+  await page.goto('/notifications')
+  await page.getByText('Alerts can arrive when the app is closed.', { exact: false }).waitFor()
+  await page.goto('/sessions/1')
+  await page.clock.install()
+  await page.getByRole('button', { name: /^Rest for Press,/ }).click()
+  await page.getByRole('spinbutton', { name: 'Seconds' }).getByText('30', { exact: true }).click()
+  await page.getByRole('dialog').getByText('Done', { exact: true }).click()
+
+  const scheduled = () => page.waitForFunction(() => JSON.parse(sessionStorage.getItem('rest-one'))?.pushScheduled)
+  await button('Start rest').click()
+  await scheduled()
+  assert.equal(writes.length, 1)
+  assert.equal(writes[0].method, 'PUT')
+  assert.equal(writes[0].body.sessionId, 1)
+  assert.ok(writes[0].body.delayMillis > 29_000)
+
+  await button('-15 s').click()
+  await scheduled()
+  assert.equal(writes[1].id, writes[0].id)
+  assert.ok(writes[1].body.delayMillis < 15_000)
+  await button('+15 s').click()
+  await scheduled()
+  assert.equal(writes[2].method, 'DELETE')
+  assert.equal(writes[2].id, writes[0].id)
+  assert.equal(writes[3].method, 'PUT')
+  assert.notEqual(writes[3].id, writes[0].id)
+  const cancelled = page.waitForResponse((response) =>
+    response.request().method() === 'DELETE' && response.url().endsWith(writes[3].id))
+  await button('Stop').click()
+  await cancelled
+
+  await button('Start rest').click()
+  await scheduled()
+  const total = writes.length
+  restEnabled = false
+  const savedId = writes.at(-1).id
+  const restored = page.waitForResponse((response) =>
+    response.request().method() === 'PUT' && response.url().endsWith(savedId))
+  await page.reload()
+  await restored
+  await scheduled()
+  assert.equal(writes.length, total + 1)
+  await page.clock.fastForward(31_000)
+  await page.getByRole('dialog', { name: 'Rest complete' }).waitFor()
+  assert.deepEqual(await page.evaluate(() => window.testNotifications), [])
+
+  const gate = Promise.withResolvers()
+  scheduleGate = gate.promise
+  const pending = page.waitForRequest((request) =>
+    request.method() === 'PUT' && request.url().includes('/rest/timers/'))
+  await page.getByRole('dialog', { name: 'Rest complete' }).getByRole('button', { name: '+15 s', exact: true }).click()
+  const request = await pending
+  await page.evaluate(() => {
+    window.dispatchEvent(new StorageEvent('storage', {
+      key: 'gym-tracker-rest-notifications', newValue: 'off',
+    }))
+  })
+  const cancelledAfterOptOut = page.waitForResponse((response) =>
+    response.request().method() === 'DELETE' && response.url() === request.url())
+  gate.resolve()
+  await cancelledAfterOptOut
+  assert.equal(writes.at(-1).method, 'DELETE')
+  assert.equal(writes.at(-1).id, new URL(request.url()).pathname.split('/').at(-1))
+})
+
 test('Rest plays three beeps on HTTP and can stop the sound early', async (t) => {
   const { page, button } = await workout(t)
   await page.addInitScript(() => {

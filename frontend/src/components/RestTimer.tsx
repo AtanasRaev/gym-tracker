@@ -1,10 +1,20 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 
 import { notificationWorker } from '../api/notifications'
+import { newKey } from '../format'
+import { useRestPush } from './useRestPush'
 import { RestContext } from './useRestTimer'
 
-type Timer = { sessionId: number; end: number }
+type Timer = { id: string; sessionId: number; end: number; pushScheduled?: boolean }
 const notificationPreference = 'gym-tracker-rest-notifications'
+
+function timerId() {
+  return crypto.randomUUID?.() ?? newKey()
+}
+
+function newTimer(sessionId: number, seconds: number): Timer {
+  return { id: timerId(), sessionId, end: Date.now() + seconds * 1000 }
+}
 
 function permission(): NotificationPermission | 'insecure' | 'unsupported' {
   if (!window.isSecureContext) return 'insecure'
@@ -21,9 +31,9 @@ function readNotificationPreference() {
   }
 }
 
-async function notify(sessionId: number) {
+async function notify(timer: Timer) {
   if (permission() !== 'granted') return
-  const options = { body: 'Time for your next set.', tag: 'rest', data: { sessionId } }
+  const options = { body: 'Time for your next set.', tag: 'rest-' + timer.id, data: { sessionId: timer.sessionId } }
   if ('serviceWorker' in navigator) {
     const registration = await notificationWorker()
     await registration.showNotification('Rest complete', options)
@@ -35,7 +45,9 @@ async function notify(sessionId: number) {
 function readTimer(key: string): Timer | null {
   try {
     const data = JSON.parse(sessionStorage.getItem(key) ?? 'null')
-    return Number.isFinite(data?.end) && Number.isInteger(data.sessionId) ? data : null
+    return Number.isFinite(data?.end) && Number.isInteger(data.sessionId)
+      ? { ...data, id: data.id ?? timerId() }
+      : null
   } catch {
     return null
   }
@@ -123,15 +135,61 @@ export function RestProvider({ userId, children }: { userId: string; children: R
   const [timer, setTimer] = useState<Timer | null>(() => readTimer(key))
   const [access, setAccess] = useState(permission)
   const [notificationsEnabled, setNotificationsEnabled] = useState(readNotificationPreference)
+  const push = useRestPush(userId, access)
   const [requestingPermission, setRequestingPermission] = useState(false)
   const [deliveryFailed, setDeliveryFailed] = useState(false)
+  const [scheduling, setScheduling] = useState(false)
   const [remaining, setRemaining] = useState(() => timer ? secondsLeft(timer) : 0)
   const [soundPlaying, setSoundPlaying] = useState(false)
   const notified = useRef<number | null>(null)
   const audio = useRef<AudioContext | null>(null)
   const activeSound = useRef<{ sessionId: number; tone: OscillatorNode } | null>(null)
-  const notifyRestComplete = useEffectEvent((sessionId: number) => {
-    if (notificationsEnabled) void notify(sessionId).catch(() => setDeliveryFailed(true))
+  const pushRequest = useRef<{ id: string; end: number; result: Promise<boolean> } | null>(null)
+  const notifyRestComplete = useEffectEvent(async (completed: Timer) => {
+    if (!notificationsEnabled || completed.pushScheduled) return
+    const request = pushRequest.current
+    if (request?.id === completed.id && request.end === completed.end && await request.result) return
+    await notify(completed).catch(() => setDeliveryFailed(true))
+  })
+
+  function schedulePush(next: Timer) {
+    if (access !== 'granted' || push.available === false || next.pushScheduled) return
+    const current = pushRequest.current
+    if (current?.id === next.id && current.end === next.end) return
+    const result = push.schedule(next, () =>
+      pushRequest.current?.id === next.id && pushRequest.current.end === next.end).catch(() => false)
+    pushRequest.current = { id: next.id, end: next.end, result }
+    setScheduling(true)
+    void result.then((scheduled) => {
+      if (pushRequest.current?.result !== result) return
+      setScheduling(false)
+      setTimer((active) => {
+        if (active?.id !== next.id || active.end !== next.end || !scheduled) return active
+        return { ...active, pushScheduled: true }
+      })
+      if (!scheduled) setDeliveryFailed(true)
+    })
+  }
+
+  const restorePush = useEffectEvent(() => {
+    if (!timer || timer.end <= Date.now() || !notificationsEnabled) return
+    // The browser can restore a timer after sign-out removed its subscription.
+    if (timer.pushScheduled && push.enrolled === false && pushRequest.current?.id !== timer.id) {
+      const next = { ...timer, pushScheduled: false }
+      setTimer(next)
+      schedulePush(next)
+    } else {
+      schedulePush(timer)
+    }
+  })
+
+  useEffect(() => {
+    if (push.available === true) restorePush()
+  }, [push.available, push.enrolled, notificationsEnabled])
+
+  const cancelFromOtherTab = useEffectEvent(() => {
+    cancelPush()
+    setTimer((current) => current && { ...current, pushScheduled: false })
   })
 
   useEffect(() => {
@@ -144,7 +202,10 @@ export function RestProvider({ userId, children }: { userId: string; children: R
       /* Keep the preference in this tab when storage is unavailable. */
     }
     function syncPreference(event: StorageEvent) {
-      if (event.key === notificationPreference) setNotificationsEnabled(event.newValue === 'on')
+      if (event.key !== notificationPreference) return
+      const enabled = event.newValue === 'on'
+      setNotificationsEnabled(enabled)
+      if (!enabled) cancelFromOtherTab()
     }
     function syncPermission() {
       setAccess(permission())
@@ -166,7 +227,7 @@ export function RestProvider({ userId, children }: { userId: string; children: R
 
   useEffect(() => {
     try {
-      if (timer) sessionStorage.setItem(key, JSON.stringify(timer))
+      if (timer && timer.end > Date.now()) sessionStorage.setItem(key, JSON.stringify(timer))
       else sessionStorage.removeItem(key)
     } catch {
       /* The timer also works without storage. */
@@ -194,7 +255,7 @@ export function RestProvider({ userId, children }: { userId: string; children: R
         }
         notified.current = timer.end
         navigator.vibrate?.([150, 100, 150])
-        notifyRestComplete(timer.sessionId)
+        void notifyRestComplete(timer)
         const tone = playRestSound(audio.current)
         if (tone) {
           activeSound.current = { sessionId: timer.sessionId, tone }
@@ -243,6 +304,17 @@ export function RestProvider({ userId, children }: { userId: string; children: R
     } catch {
       /* Keep the preference in this tab when storage is unavailable. */
     }
+    if (enabled) {
+      if (timer && timer.end > Date.now()) schedulePush(timer)
+      else void push.prepare().catch(() => setDeliveryFailed(true))
+    } else {
+      if (push.available === true || timer?.pushScheduled || pushRequest.current) {
+        void push.disable().catch(() => setDeliveryFailed(true))
+      }
+      pushRequest.current = null
+      setScheduling(false)
+      setTimer((current) => current && { ...current, pushScheduled: false })
+    }
   }
 
   function stopSound() {
@@ -255,17 +327,32 @@ export function RestProvider({ userId, children }: { userId: string; children: R
   }
 
   function start(sessionId: number, seconds: number) {
+    cancelPush()
     stopSound()
     audio.current = prepareAudio(audio.current)
     setRemaining(seconds)
     setAccess(permission())
     setDeliveryFailed(false)
-    setTimer({ sessionId, end: Date.now() + seconds * 1000 })
+    const next = newTimer(sessionId, seconds)
+    setTimer(next)
+    if (notificationsEnabled) schedulePush(next)
+  }
+
+  function cancelPush() {
+    if (timer && (timer.pushScheduled || pushRequest.current?.id === timer.id ||
+      (notificationsEnabled && access === 'granted' && push.available !== false))) {
+      void push.cancel(timer.id).catch(() => setDeliveryFailed(true))
+    }
+    pushRequest.current = null
+    setScheduling(false)
   }
 
   function stop(sessionId: number) {
     if (activeSound.current?.sessionId === sessionId) stopSound()
-    setTimer((current) => (current?.sessionId === sessionId ? null : current))
+    if (timer?.sessionId === sessionId) {
+      cancelPush()
+      setTimer(null)
+    }
   }
 
   const notificationHelp = (
@@ -282,7 +369,10 @@ export function RestProvider({ userId, children }: { userId: string; children: R
       )}
       {access === 'insecure' && <small>In-app alert only. Open this site over HTTPS for notifications.</small>}
       {access === 'denied' && <small>Allow notifications in your browser settings for alerts outside the app.</small>}
-      {(access === 'unsupported' || deliveryFailed) && <small>Keep this page open for the rest alert.</small>}
+      {scheduling && <small role="status">Setting background alert…</small>}
+      {(access === 'unsupported' || deliveryFailed ||
+        (access === 'granted' && notificationsEnabled && push.available === false)) &&
+        <small>Keep this page open for the rest alert.</small>}
     </>
   )
 
@@ -293,6 +383,7 @@ export function RestProvider({ userId, children }: { userId: string; children: R
       notifications: {
         enabled: notificationsEnabled,
         access,
+        backgroundAvailable: push.available,
         requesting: requestingPermission,
         requestAccess: requestNotificationAccess,
         setEnabled: setRestNotifications,
@@ -306,7 +397,9 @@ export function RestProvider({ userId, children }: { userId: string; children: R
             </strong>
             <span className="spacer" />
             <button type="button" className="chip" onClick={() => {
-              setTimer((current) => current && { ...current, end: current.end - 15_000 })
+              const next = { ...timer, end: timer.end - 15_000, pushScheduled: false }
+              setTimer(next)
+              if (notificationsEnabled) schedulePush(next)
             }}>
               -15 s
             </button>

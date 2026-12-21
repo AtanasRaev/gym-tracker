@@ -1,7 +1,9 @@
 package com.gymtracker.backend.web
 
 import com.gymtracker.backend.database.model.UserEntity
+import com.gymtracker.backend.database.model.WorkoutSession
 import com.gymtracker.backend.service.PUSH_SUBSCRIPTION_COOKIE
+import com.gymtracker.backend.service.RestTimerPush
 import com.gymtracker.backend.service.TeamTimePush
 import com.gymtracker.backend.service.WebPushSender
 import com.interaso.webpush.VapidKeys
@@ -46,6 +48,7 @@ class PushApiTest {
     @Autowired lateinit var json: JsonMapper
     @Autowired lateinit var jdbc: JdbcClient
     @Autowired lateinit var teamTimePush: TeamTimePush
+    @Autowired lateinit var restPush: RestTimerPush
     @MockitoBean lateinit var sender: WebPushSender
 
     private val path = "/api/notifications/push"
@@ -120,6 +123,81 @@ class PushApiTest {
         mvc.perform(get(path).cookie(cookie).with(user(friend.email))).andExpect(jsonPath("$.enabled").value(true))
         mvc.perform(post("/auth/logout").cookie(cookie).with(user(friend.email)).with(csrf())).andExpect(status().isNoContent)
         mvc.perform(get(path).cookie(cookie).with(user(friend.email))).andExpect(jsonPath("$.enabled").value(false))
+    }
+
+    @Test
+    fun `rest delivery runs on the server and uses only the timer device`() {
+        val owner = newUser()
+        val session = WorkoutSession(user = owner, name = "Workout").also { em.persist(it); em.flush() }
+        val otherDevice = subscribe(owner, endpoint("other-device"))
+        val restEndpoint = "https://web.push.apple.com/RestTest"
+        val timer = UUID.randomUUID()
+        val timerPath = "$path/rest/timers/$timer"
+        fun schedule(delay: Long, cookie: Cookie? = null): Cookie {
+            val request = put(timerPath).with(user(owner.email)).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""{"sessionId":${session.id},"delayMillis":$delay,"subscription":${subscription(restEndpoint)}}""")
+            if (cookie != null) request.cookie(cookie)
+            return assertNotNull(mvc.perform(request).andExpect(status().isNoContent)
+                .andReturn().response.getCookie(PUSH_SUBSCRIPTION_COOKIE))
+        }
+
+        val received = mutableListOf<String>()
+        doAnswer {
+            received.add(it.getArgument(0))
+            val payload = json.readTree(it.getArgument<ByteArray>(3))
+            assertEquals("rest", payload.path("type").asString())
+            assertEquals(session.id, payload.path("sessionId").asLong())
+            assertEquals(timer.toString(), payload.path("timerId").asString())
+            201
+        }.`when`(sender).send(anyString(), anyString(), anyString(), any(ByteArray::class.java) ?: byteArrayOf(), anyString(), anyInt())
+
+        val cookie = schedule(60_000)
+        mvc.perform(get(path).cookie(cookie).with(user(owner.email)))
+            .andExpect(jsonPath("$.enabled").value(false)).andExpect(jsonPath("$.restEnabled").value(true))
+        restPush.sendPending()
+        assertTrue(received.isEmpty())
+        schedule(0, cookie)
+        schedule(60_000, cookie)
+        restPush.sendPending()
+        assertTrue(received.isEmpty())
+        schedule(0, cookie)
+        restPush.sendPending()
+        restPush.sendPending()
+        assertEquals(listOf(restEndpoint), received)
+
+        schedule(0, cookie)
+        mvc.perform(delete(timerPath).cookie(otherDevice).with(user(owner.email)).with(csrf()))
+            .andExpect(status().isNoContent)
+        restPush.sendPending()
+        assertEquals(List(2) { restEndpoint }, received)
+        schedule(0, cookie)
+        mvc.perform(delete(timerPath).cookie(cookie).with(user(owner.email)).with(csrf()))
+            .andExpect(status().isNoContent)
+        restPush.sendPending()
+        assertEquals(2, received.size)
+
+        mvc.perform(put(path).cookie(cookie).with(user(owner.email)).with(csrf())
+            .contentType(MediaType.APPLICATION_JSON).content(subscription(restEndpoint))).andExpect(status().isNoContent)
+        schedule(0, cookie)
+        mvc.perform(delete(path).cookie(cookie).with(user(owner.email)).with(csrf())).andExpect(status().isNoContent)
+        restPush.sendPending()
+        assertEquals(3, received.size)
+        mvc.perform(get(path).cookie(cookie).with(user(owner.email)))
+            .andExpect(jsonPath("$.enabled").value(false)).andExpect(jsonPath("$.restEnabled").value(true))
+        mvc.perform(put(path).cookie(cookie).with(user(owner.email)).with(csrf())
+            .contentType(MediaType.APPLICATION_JSON).content(subscription(restEndpoint))).andExpect(status().isNoContent)
+        schedule(0, cookie)
+        mvc.perform(delete("$path/rest").cookie(cookie).with(user(owner.email)).with(csrf())).andExpect(status().isNoContent)
+        restPush.sendPending()
+        assertEquals(3, received.size)
+        mvc.perform(get(path).cookie(cookie).with(user(owner.email)))
+            .andExpect(jsonPath("$.enabled").value(true)).andExpect(jsonPath("$.restEnabled").value(false))
+
+        schedule(0, cookie)
+        mvc.perform(post("/auth/logout").cookie(cookie).with(user(owner.email)).with(csrf())).andExpect(status().isNoContent)
+        restPush.sendPending()
+        assertEquals(3, received.size)
     }
 
     private fun subscribe(account: UserEntity, endpoint: String): Cookie = assertNotNull(mvc.perform(

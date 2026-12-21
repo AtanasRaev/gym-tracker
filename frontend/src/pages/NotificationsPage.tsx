@@ -3,7 +3,7 @@ import { useRestTimer } from '../components/useRestTimer'
 
 export default function NotificationsPage() {
   const { notifications } = useRestTimer()
-  const { access, enabled, requesting, requestAccess, setEnabled } = notifications
+  const { access, enabled, requesting, requestAccess, setEnabled, backgroundAvailable } = notifications
 
   return (
     <main className="container container--narrow">
@@ -27,7 +27,11 @@ export default function NotificationsPage() {
               />
               Rest timer
             </label>
-            <p id="rest-notification-details" className="muted">Get a notification when your rest timer ends. Keep the workout tab open.</p>
+            <p id="rest-notification-details" className="muted">
+              Get a notification when your rest timer ends.
+              {backgroundAvailable === false && ' Keep the workout tab open.'}
+              {backgroundAvailable === true && ' Alerts can arrive when the app is closed.'}
+            </p>
           </section>
           <TeamNotifications />
         </>

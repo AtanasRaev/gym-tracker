@@ -3,6 +3,14 @@ self.addEventListener('install', (event) => event.waitUntil(self.skipWaiting()))
 self.addEventListener('push', (event) => {
   const proposal = event.data?.json()
   const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
+  if (proposal?.type === 'rest' && Number.isSafeInteger(proposal.sessionId) && uuid.test(proposal.timerId)) {
+    event.waitUntil(self.registration.showNotification('Rest complete', {
+      body: 'Time for your next set.',
+      tag: 'rest-' + proposal.timerId,
+      data: { sessionId: proposal.sessionId },
+    }))
+    return
+  }
   const startsAt = Date.parse(proposal?.startsAt)
   if (!uuid.test(proposal?.teamId) || !uuid.test(proposal?.timeId) || !Number.isFinite(startsAt)) return
 

@@ -27,3 +27,37 @@ test('Team alerts show the proposer and local time and still accept older messag
   }
   assert.deepEqual(messages, [`Alex proposed ${day} at ${time}`, `${day} at ${time}`])
 })
+
+test('A rest push shows a notification without an open page and opens the workout', async () => {
+  const worker = await readFile(new URL('../public/rest-worker.js', import.meta.url), 'utf8')
+  const handlers = new Map()
+  const messages = []
+  const opened = []
+  const self = {
+    location: { origin: 'https://gym.example' },
+    addEventListener(name, handler) { handlers.set(name, handler) },
+    registration: {
+      async showNotification(title, options) { messages.push({ title, options }) },
+    },
+    clients: {
+      async matchAll() { return [] },
+      async openWindow(url) { opened.push(url) },
+    },
+  }
+  runInNewContext(worker, { self, URL })
+  const timerId = crypto.randomUUID()
+  let pending
+  handlers.get('push')({
+    data: { json: () => ({ type: 'rest', sessionId: 12, timerId }) },
+    waitUntil(promise) { pending = promise },
+  })
+  await pending
+  assert.equal(messages[0].title, 'Rest complete')
+  assert.equal(messages[0].options.tag, 'rest-' + timerId)
+  handlers.get('notificationclick')({
+    notification: { data: messages[0].options.data, close() {} },
+    waitUntil(promise) { pending = promise },
+  })
+  await pending
+  assert.deepEqual(opened, ['https://gym.example/sessions/12'])
+})
